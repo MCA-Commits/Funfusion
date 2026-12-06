@@ -10,7 +10,7 @@ The project follows a **modular architecture**, where each feature is developed 
 
 ## 🚀 Technologies Used
 
-- **HTML5** – Structure of the web application.
+- madhunisha kaviya
 - **CSS3** – Styling and responsive user interface.
 - **JavaScript** – Interactive functionality and client-side logic.
 - **LocalStorage** – Browser-based session persistence.
