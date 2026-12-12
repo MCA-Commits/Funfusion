@@ -450,6 +450,20 @@
     reader.readAsText(file);
   }
 
+  function toggleListWithToast(id, item, method, verbs) {
+    var active = watchlistApi[method](id);
+    render(false);
+    if (item) {
+      showActionToast(
+        (active ? verbs[0] : verbs[1]) + ' "' + item.title + '" ' + (active ? verbs[2] : verbs[3]),
+        function () {
+          watchlistApi[method](id);
+          render(false);
+        }
+      );
+    }
+  }
+
   rootEl.addEventListener('click', function (event) {
     var btn = event.target.closest('[data-wl-action]');
     if (!btn) return;
@@ -467,55 +481,18 @@
         render(false);
         break;
       case 'reset-filters':
-        state.tab = 'all';
-        state.typeFilter = 'All';
-        state.languageFilter = 'All';
-        state.sortBy = 'default';
-        state.search = '';
+        state.tab = 'all'; state.typeFilter = 'All'; state.languageFilter = 'All'; state.sortBy = 'default'; state.search = '';
         render(false);
         break;
-      case 'toggle-watchlist': {
-        var addedWl = watchlistApi.toggleWatchlist(id);
-        render(false);
-        if (item) {
-          showActionToast(
-            (addedWl ? 'Added "' : 'Removed "') + item.title + (addedWl ? '" to Watchlist' : '" from Watchlist'),
-            function () {
-              watchlistApi.toggleWatchlist(id);
-              render(false);
-            }
-          );
-        }
+      case 'toggle-watchlist':
+        toggleListWithToast(id, item, 'toggleWatchlist', ['Added', 'Removed', 'to Watchlist', 'from Watchlist']);
         break;
-      }
-      case 'toggle-favourite': {
-        var addedFav = watchlistApi.toggleFavourite(id);
-        render(false);
-        if (item) {
-          showActionToast(
-            (addedFav ? 'Added "' : 'Removed "') + item.title + (addedFav ? '" to Favourites' : '" from Favourites'),
-            function () {
-              watchlistApi.toggleFavourite(id);
-              render(false);
-            }
-          );
-        }
+      case 'toggle-favourite':
+        toggleListWithToast(id, item, 'toggleFavourite', ['Added', 'Removed', 'to Favourites', 'from Favourites']);
         break;
-      }
-      case 'toggle-watched': {
-        var markedWatched = watchlistApi.toggleWatched(id);
-        render(false);
-        if (item) {
-          showActionToast(
-            (markedWatched ? 'Marked "' : 'Unmarked "') + item.title + (markedWatched ? '" as Watched' : '" from Watched'),
-            function () {
-              watchlistApi.toggleWatched(id);
-              render(false);
-            }
-          );
-        }
+      case 'toggle-watched':
+        toggleListWithToast(id, item, 'toggleWatched', ['Marked', 'Unmarked', 'as Watched', 'from Watched']);
         break;
-      }
       case 'remove': {
         var prevBeforeRemove = watchlistApi.getState();
         watchlistApi.removeFromAll(id);

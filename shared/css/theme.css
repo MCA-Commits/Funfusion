@@ -810,11 +810,17 @@ img {
 }
 
 @supports (appearance: base-select) {
+  .hf-select,
+  .wl-select,
   .ff-player-select,
+  .hf-select::picker(select),
+  .wl-select::picker(select),
   .ff-player-select::picker(select) {
     appearance: base-select;
   }
 
+  .hf-select::picker(select),
+  .wl-select::picker(select),
   .ff-player-select::picker(select) {
     background: var(--ff-surface-elevated);
     color: var(--ff-text);
@@ -824,10 +830,18 @@ img {
     box-shadow: var(--ff-shadow-card);
   }
 
+  .hf-select option,
+  .wl-select option,
   .ff-player-select option {
     padding: 6px 10px;
     border-radius: 6px;
     color: var(--ff-text);
+  }
+
+  .hf-select option:hover,
+  .wl-select option:hover,
+  .ff-player-select option:hover {
+    background: rgba(255, 255, 255, 0.08);
   }
 }
 

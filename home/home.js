@@ -262,6 +262,18 @@
     return list;
   }
 
+  function renderPills(values, activeVal, action, extraClass, allLabel) {
+    return values
+      .map(function (val) {
+        var label = val === 'All' && allLabel ? allLabel : val;
+        return (
+          '<button type="button" class="hf-pill' + (extraClass ? ' ' + extraClass : '') + (activeVal === val ? ' is-active' : '') + '" ' +
+          'data-hf-action="' + action + '" data-value="' + escapeHtml(val) + '">' + escapeHtml(label) + '</button>'
+        );
+      })
+      .join('');
+  }
+
   function renderCatalogToolbar(preserveFocus) {
     if (!catalogToolbarEl) return;
     var activeEl = document.activeElement;
@@ -269,53 +281,16 @@
     var selStart = wasSearchFocused ? activeEl.selectionStart : null;
     var selEnd = wasSearchFocused ? activeEl.selectionEnd : null;
 
-    var typeHtml = ['All', 'Movies', 'TV Shows']
-      .map(function (t) {
-        var active = state.typeFilter === t;
-        return (
-          '<button type="button" class="hf-pill' + (active ? ' is-active' : '') + '" ' +
-          'data-hf-action="filter-type" data-value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</button>'
-        );
-      })
-      .join('');
-
-    var genres = ['All'].concat(catalogApi.getGenres());
-    var genreHtml = genres
-      .map(function (g) {
-        var active = state.genreFilter === g;
-        var label = g === 'All' ? 'All Genres' : g;
-        return (
-          '<button type="button" class="hf-pill hf-pill--genre' + (active ? ' is-active' : '') + '" ' +
-          'data-hf-action="filter-genre" data-value="' + escapeHtml(g) + '">' + escapeHtml(label) + '</button>'
-        );
-      })
-      .join('');
-
     var languages = ['All'].concat(typeof catalogApi.getLanguages === 'function' ? catalogApi.getLanguages() : []);
     var languageOptionsHtml = languages
       .map(function (lang) {
-        var label = lang === 'All' ? 'Language: All' : 'Language: ' + lang;
-        return (
-          '<option value="' + escapeHtml(lang) + '"' + (state.languageFilter === lang ? ' selected' : '') + '>' +
-            escapeHtml(label) +
-          '</option>'
-        );
-      })
-      .join('');
-    var languagePillsHtml = languages
-      .map(function (lang) {
-        var active = state.languageFilter === lang;
-        var label = lang === 'All' ? 'All Languages' : lang;
-        return (
-          '<button type="button" class="hf-pill hf-pill--language' + (active ? ' is-active' : '') + '" ' +
-          'data-hf-action="filter-language" data-value="' + escapeHtml(lang) + '">' + escapeHtml(label) + '</button>'
-        );
+        return '<option value="' + escapeHtml(lang) + '"' + (state.languageFilter === lang ? ' selected' : '') + '>' + escapeHtml(lang === 'All' ? 'Language: All' : 'Language: ' + lang) + '</option>';
       })
       .join('');
 
     catalogToolbarEl.innerHTML =
       '<div class="hf-toolbar-row">' +
-        '<div class="hf-pills" role="group" aria-label="Media type filter">' + typeHtml + '</div>' +
+        '<div class="hf-pills" role="group" aria-label="Media type filter">' + renderPills(['All', 'Movies', 'TV Shows'], state.typeFilter, 'filter-type') + '</div>' +
         '<div class="hf-controls-right">' +
           '<input type="search" id="hfCatalogSearch" class="hf-input" placeholder="Search titles, languages, directors..." value="' + escapeHtml(state.searchQuery) + '" aria-label="Search catalog" />' +
           '<select id="hfCatalogLanguage" class="hf-select" name="language" aria-label="Filter by language">' + languageOptionsHtml + '</select>' +
@@ -326,16 +301,14 @@
           '</select>' +
         '</div>' +
       '</div>' +
-      '<div class="hf-pills" role="group" aria-label="Genre filter">' + genreHtml + '</div>' +
-      '<div class="hf-pills" role="group" aria-label="Language filter">' + languagePillsHtml + '</div>';
+      '<div class="hf-pills" role="group" aria-label="Genre filter">' + renderPills(['All'].concat(catalogApi.getGenres()), state.genreFilter, 'filter-genre', 'hf-pill--genre', 'All Genres') + '</div>' +
+      '<div class="hf-pills" role="group" aria-label="Language filter">' + renderPills(languages, state.languageFilter, 'filter-language', 'hf-pill--language', 'All Languages') + '</div>';
 
     if (wasSearchFocused) {
       var input = document.getElementById('hfCatalogSearch');
       if (input) {
         input.focus();
-        if (selStart !== null && typeof input.setSelectionRange === 'function') {
-          input.setSelectionRange(selStart, selEnd);
-        }
+        if (selStart !== null && typeof input.setSelectionRange === 'function') input.setSelectionRange(selStart, selEnd);
       }
     }
   }
@@ -546,6 +519,21 @@
     renderDetailModal();
   }
 
+  function toggleListWithToast(id, method, verbs) {
+    var item = catalogApi.getById(id);
+    var active = watchlistApi[method](id);
+    renderAll(false);
+    if (uiApi && typeof uiApi.showToast === 'function' && item) {
+      uiApi.showToast({
+        message: (active ? verbs[0] : verbs[1]) + ' "' + item.title + '" ' + (active ? verbs[2] : verbs[3]),
+        onUndo: function () {
+          watchlistApi[method](id);
+          renderAll(false);
+        }
+      });
+    }
+  }
+
   document.addEventListener('click', function (event) {
     var el = event.target.closest('[data-hf-action]');
     if (!el) return;
@@ -555,92 +543,45 @@
     switch (action) {
       case 'select-spotlight':
         state.spotlightIndex = Number(el.getAttribute('data-index')) || 0;
-        renderSpotlight();
-        resetSpotlightAutoplay();
+        renderSpotlight(); resetSpotlightAutoplay();
         break;
       case 'prev-spotlight':
         state.spotlightIndex = (state.spotlightIndex - 1 + spotlightItems.length) % spotlightItems.length;
-        renderSpotlight();
-        resetSpotlightAutoplay();
+        renderSpotlight(); resetSpotlightAutoplay();
         break;
       case 'next-spotlight':
         state.spotlightIndex = (state.spotlightIndex + 1) % spotlightItems.length;
-        renderSpotlight();
-        resetSpotlightAutoplay();
+        renderSpotlight(); resetSpotlightAutoplay();
         break;
       case 'toggle-spotlight-autoplay':
         state.spotlightPaused = !state.spotlightPaused;
-        renderSpotlight();
-        resetSpotlightAutoplay();
+        renderSpotlight(); resetSpotlightAutoplay();
         break;
       case 'filter-type':
         state.typeFilter = el.getAttribute('data-value') || 'All';
-        renderCatalogToolbar(false);
-        renderCatalogGrid();
+        renderCatalogToolbar(false); renderCatalogGrid();
         break;
       case 'filter-genre':
         state.genreFilter = el.getAttribute('data-value') || 'All';
-        renderCatalogToolbar(false);
-        renderCatalogGrid();
+        renderCatalogToolbar(false); renderCatalogGrid();
         break;
       case 'filter-language':
         state.languageFilter = el.getAttribute('data-value') || 'All';
-        renderCatalogToolbar(false);
-        renderCatalogGrid();
+        renderCatalogToolbar(false); renderCatalogGrid();
         break;
       case 'clear-catalog-filters':
-        state.typeFilter = 'All';
-        state.genreFilter = 'All';
-        state.languageFilter = 'All';
-        state.searchQuery = '';
-        renderCatalogToolbar(false);
-        renderCatalogGrid();
+        state.typeFilter = 'All'; state.genreFilter = 'All'; state.languageFilter = 'All'; state.searchQuery = '';
+        renderCatalogToolbar(false); renderCatalogGrid();
         break;
-      case 'toggle-watchlist': {
-        var wlItem = catalogApi.getById(id);
-        var addedWl = watchlistApi.toggleWatchlist(id);
-        renderAll(false);
-        if (uiApi && typeof uiApi.showToast === 'function' && wlItem) {
-          uiApi.showToast({
-            message: (addedWl ? 'Added "' : 'Removed "') + wlItem.title + (addedWl ? '" to Watchlist' : '" from Watchlist'),
-            onUndo: function () {
-              watchlistApi.toggleWatchlist(id);
-              renderAll(false);
-            }
-          });
-        }
+      case 'toggle-watchlist':
+        toggleListWithToast(id, 'toggleWatchlist', ['Added', 'Removed', 'to Watchlist', 'from Watchlist']);
         break;
-      }
-      case 'toggle-favourite': {
-        var favItem = catalogApi.getById(id);
-        var addedFav = watchlistApi.toggleFavourite(id);
-        renderAll(false);
-        if (uiApi && typeof uiApi.showToast === 'function' && favItem) {
-          uiApi.showToast({
-            message: (addedFav ? 'Added "' : 'Removed "') + favItem.title + (addedFav ? '" to Favourites' : '" from Favourites'),
-            onUndo: function () {
-              watchlistApi.toggleFavourite(id);
-              renderAll(false);
-            }
-          });
-        }
+      case 'toggle-favourite':
+        toggleListWithToast(id, 'toggleFavourite', ['Added', 'Removed', 'to Favourites', 'from Favourites']);
         break;
-      }
-      case 'toggle-watched': {
-        var watchedItem = catalogApi.getById(id);
-        var markedWatched = watchlistApi.toggleWatched(id);
-        renderAll(false);
-        if (uiApi && typeof uiApi.showToast === 'function' && watchedItem) {
-          uiApi.showToast({
-            message: (markedWatched ? 'Marked "' : 'Unmarked "') + watchedItem.title + (markedWatched ? '" as Watched' : '" from Watched'),
-            onUndo: function () {
-              watchlistApi.toggleWatched(id);
-              renderAll(false);
-            }
-          });
-        }
+      case 'toggle-watched':
+        toggleListWithToast(id, 'toggleWatched', ['Marked', 'Unmarked', 'as Watched', 'from Watched']);
         break;
-      }
       case 'play-video': {
         var playItem = catalogApi.getById(id);
         if (playItem && playerApi && typeof playerApi.open === 'function') {
