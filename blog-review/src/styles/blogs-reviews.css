@@ -374,6 +374,7 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  padding-right: 84px;
 }
 
 .br-badge {
@@ -870,6 +871,8 @@
   width: 100%;
   max-width: 640px;
   max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
@@ -915,6 +918,7 @@
   border-radius: 8px;
   cursor: pointer;
   font-size: 1rem;
+  flex-shrink: 0;
 }
 
 .br-modal-scroll {
@@ -924,7 +928,7 @@
 
 .br-article-title {
   margin: 0 0 10px;
-  font-size: 1.55rem;
+  font-size: clamp(1.25rem, 4vw, 1.55rem);
   line-height: 1.28;
 }
 
@@ -983,6 +987,8 @@
 .br-comment-head {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   font-size: 0.8rem;
   color: var(--br-text-muted);
   margin-bottom: 4px;
@@ -1047,13 +1053,37 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .br-module {
     padding: 18px 14px 40px;
   }
 
   .br-header {
-    padding: 18px;
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  .br-header-actions {
+    width: 100%;
+  }
+
+  .br-header-actions .br-btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .br-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .br-tab {
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
   }
 
   .br-controls {
@@ -1069,5 +1099,81 @@
   .br-controls .br-select {
     width: 100%;
     min-width: 0;
+  }
+
+  .br-search-input,
+  .br-select,
+  .br-input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .br-textarea {
+    font-size: 1rem;
+  }
+
+  .br-pill {
+    min-height: 36px;
+    padding: 7px 12px;
+  }
+
+  .br-dist-row {
+    padding: 5px 8px;
+  }
+
+  .br-helpful-btn,
+  .br-bookmark-btn,
+  .br-btn--sm {
+    min-height: 36px;
+  }
+
+  .br-modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .br-modal {
+    max-height: 92dvh;
+    border-radius: 18px 18px 14px 14px;
+  }
+
+  .br-modal-header {
+    padding: 14px 16px;
+    flex-wrap: wrap;
+  }
+
+  .br-modal-close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .br-modal-scroll {
+    padding: 16px;
+  }
+
+  .br-media-fact-strip {
+    gap: 10px 16px;
+  }
+
+  .br-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .br-form-actions .br-btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .br-review-head {
+    flex-wrap: wrap;
+  }
+
+  .br-review-rating-box {
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 }

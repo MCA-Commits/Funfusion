@@ -389,13 +389,49 @@
   color: var(--ff-text);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .wl-page {
     padding: 18px 14px 36px;
   }
 
   .wl-header {
-    padding: 18px;
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  .wl-stats-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+
+  .wl-stat-pill {
+    padding: 8px 10px;
+    font-size: 0.78rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .wl-stat-pill strong {
+    margin-left: 0;
+    font-size: 1rem;
+  }
+
+  .wl-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .wl-tab {
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
   }
 
   .wl-controls {
@@ -405,5 +441,21 @@
   .wl-search {
     width: 100%;
     min-width: 0;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .wl-pill {
+    min-height: 36px;
+    padding: 7px 12px;
+  }
+
+  .wl-poster-wrap {
+    height: 155px;
+  }
+
+  .wl-action-btn {
+    min-height: 38px;
+    padding: 7px 11px;
   }
 }
