@@ -107,11 +107,6 @@
 
     function renderFooter() {
       if (!footerRoot) return;
-      var homeUrl = joinPath(basePath, 'home/index.html');
-      var blogsUrl = joinPath(basePath, 'blog-review/index.html');
-      var watchlistUrl = joinPath(basePath, 'watchlist-favourites/index.html');
-      var session = getSession();
-      var loginUrl = joinPath(basePath, 'login/index.html');
 
       var footerIcon =
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
@@ -138,14 +133,6 @@
               '<span class="ff-footer-title"><span class="ff-footer-mark" aria-hidden="true">' + footerIcon + '</span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
               '<span class="ff-footer-copy">Curated Movies, TV Series, Editorial Essays &amp; Personal Watchlists.</span>' +
             '</div>' +
-            '<nav class="ff-footer-links" aria-label="Footer navigation">' +
-              '<a href="' + escapeHtml(homeUrl) + '">Home</a>' +
-              '<a href="' + escapeHtml(blogsUrl) + '">Blogs &amp; Reviews</a>' +
-              '<a href="' + escapeHtml(watchlistUrl) + '">Watchlist &amp; Favourites</a>' +
-              (session
-                ? '<a href="#signout" data-ff-footer-signout="true">Sign Out</a>'
-                : '<a href="' + escapeHtml(loginUrl) + '">Sign In</a>') +
-            '</nav>' +
           '</div>' +
         '</footer>';
     }
@@ -197,18 +184,6 @@
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') {
           closeMenu();
-        }
-      });
-    }
-
-    if (footerRoot) {
-      footerRoot.addEventListener('click', function (event) {
-        var signoutLink = event.target.closest('[data-ff-footer-signout]');
-        if (!signoutLink) return;
-        event.preventDefault();
-        var loginUrl = joinPath(basePath, 'login/index.html');
-        if (global.FunFusionSession && typeof global.FunFusionSession.logoutAndRedirect === 'function') {
-          global.FunFusionSession.logoutAndRedirect(loginUrl);
         }
       });
     }
