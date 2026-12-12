@@ -1,123 +1,104 @@
-# 🎬 FunFusion – Entertainment & Movie Streaming Web Application
+# FunFusion — Entertainment, Streaming & Reviews Web Application
 
-**FunFusion** is a modular entertainment and movie-streaming web application developed by Team FunFusion using HTML5, CSS3, and Vanilla JavaScript.
-
-The application provides users with a platform to explore movies, discover entertainment content, read reviews, and manage their favourite movies and watchlists.
-
-The project follows a **modular architecture**, where each feature is developed as an independent module. This allows team members to work on different modules simultaneously and integrate their work through GitHub.
+**FunFusion** is a modular entertainment discovery, watchlist, and editorial review web application built with **HTML5**, **CSS3**, and **Vanilla JavaScript** (plus a zero-dependency Node.js static server for local development and testing).
 
 ---
 
-## 🚀 Technologies Used
+## Technologies Used
 
-- madhunisha kaviya
-- **CSS3** –....................................................
-- **JavaScript** – Interactive functionality and client-side logic.
-- **LocalStorage** – Browser-based session persistence.
-- **Git & GitHub** – Version control and team collaboration.
+- **HTML5** – Semantic multi-page structure and accessible modals/forms.
+- **CSS3** – Shared design tokens (`shared/css/theme.css`), responsive CSS Grid/Flexbox layouts, and smooth transitions.
+- **Vanilla JavaScript** – Modular client-side state, catalog filtering, watchlist management, and interactive blogs/reviews.
+- **LocalStorage** – Browser persistence for user session (`FunFusionSession`), watchlist/favourites (`FunFusionWatchlist_v1`), and blogs/reviews (`entertainment_blogs_reviews_v1`).
+- **Node.js (Built-ins Only)** – Zero-dependency static HTTP server (`server.js`) and test suites.
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
-FunFusion/
+Funfusion/
+├── index.html                        # Main FunFusion Homepage (Hero, Catalog, Editorial Spotlight)
+├── package.json                      # Root start & test scripts
+├── server.js                         # Zero-dependency Node static server for the entire app
+├── README.md
 │
-├── modules/
-│   │
-│   ├── login/
-│   │   ├── index.html
-│   │   ├── login.css
-│   │   └── login.js
-│   │
-│   ├── home/
-│   │   └── (Home module files)
-│   │
-│   ├── blog-review/
-│   │   └── (Blog and Review module files)
-│   │
-│   └── watchlist-favourites/
-│       └── (Watchlist module files)
+├── shared/                           # Shared styling, navigation, and browser state utilities
+│   ├── css/
+│   │   └── theme.css
+│   └── js/
+│       ├── catalog.js                # Curated Movies & TV Shows catalog + vector poster art
+│       ├── navbar.js                 # Shared responsive navbar & footer across modules
+│       ├── session.js                # FunFusionSession localStorage helper
+│       └── watchlist.js              # FunFusionWatchlist_v1 localStorage helper
 │
-└── README.md
+├── home/                             # Homepage styles, logic, and /home/ redirect entry
+│   ├── index.html                    # Redirects cleanly to ../index.html
+│   ├── home.css
+│   └── home.js
+│
+├── login/                            # Split-card Login & Sign Up module
+│   ├── assets/
+│   │   └── poster-collage.jpg
+│   ├── index.html
+│   ├── login.css
+│   └── login.js
+│
+├── blog-review/                      # Standalone & integrated Editorial Blogs & Reviews module
+│   ├── index.html
+│   ├── package.json
+│   ├── server.js
+│   ├── README.md
+│   ├── src/
+│   │   ├── blogsReviewsModule.js
+│   │   ├── components/renderers.js
+│   │   ├── core/store.js
+│   │   ├── data/seedData.js
+│   │   └── styles/blogs-reviews.css
+│   └── tests/store.test.js
+│
+├── watchlist-favourites/             # Personal Watchlist, Favourites & Watched library
+│   ├── index.html
+│   ├── watchlist.css
+│   └── watchlist.js
+│
+└── tests/
+    └── funfusion.test.js             # Shared, Watchlist, Catalog & HTTP server integration tests
 ```
 
 ---
 
-## 🎯 Core Modules
+## Core Modules
 
-### 1. Login Module (Implemented)
+1. **Homepage (`index.html`, `home/`)**
+   - Interactive featured title spotlight with FunFusion Originals collage preview.
+   - Live metrics synced with the catalog, Watchlist, and Blogs & Reviews store.
+   - Filterable and searchable Movies & TV catalog (`All`, `Movies`, `TV Shows`, genres, sorting) with title detail modal.
+   - Live Editorial Blogs & Community Reviews spotlight with spoiler-safe cards linking into `blog-review/`.
 
-**Folder:** `modules/login/`
+2. **Login (`login/`)**
+   - Responsive split-card UI pairing the cinematic poster collage with a `#222222` auth panel and `#f20c18` branding.
+   - Email validation, Sign In / Create Account toggle, demo social sign-in buttons, and `FunFusionSession` persistence.
 
-The Login Module provides the authentication interface for users.
+3. **Blogs & Reviews (`blog-review/`)**
+   - Editorial essays, reader comments, critic & audience reviews, 5★–1★ distribution filter, spoiler reveal toggle, helpful upvotes, bookmarks, and publish modals.
+   - Works both integrated inside FunFusion and standalone via `npm start` in `blog-review/`.
 
-**Features:**
-- Responsive split-card login design.
-- Cinematic movie poster collage.
-- Dark charcoal authentication panel (`#222222`).
-- FunFusion red branding (`#f20c18`).
-- Email-based login using a Continue button.
-- Sign In and Create Account mode switching.
-- Google, Facebook, and Apple social sign-in interface buttons.
-- Browser session persistence using `localStorage`.
-- Stores session information under `FunFusionSession`.
-- Redirects users to the Home Module after login.
-
-### 2. Home Module (In Development)
-
-**Folder:** `modules/home/`
-
-The Home Module acts as the main landing page after login.
-
-**Planned Features:**
-- Featured movies and entertainment content.
-- Movie categories and genres.
-- Recommended movies and shows.
-- Attractive movie posters and banners.
-- Easy navigation to other modules.
-
-### 3. Blog & Review Module (In Development)
-
-**Folder:** `modules/blog-review/`
-
-The Blog & Review Module provides entertainment-related articles and movie reviews.
-
-**Planned Features:**
-- Entertainment news and articles.
-- Movie and web-series reviews.
-- User ratings and feedback.
-- Movie-related blog content.
-- Read and explore entertainment articles.
-
-### 4. Watchlist / Favourites Module (In Development)
-
-**Folder:** `modules/watchlist-favourites/`
-
-This module allows users to manage their personal movie and entertainment collections.
-
-**Planned Features:**
-- Add movies and shows to the watchlist.
-- Mark movies as favourites.
-- View saved movies and shows.
-- Remove items from the watchlist.
-- Organize entertainment content for future viewing.
+4. **Watchlist & Favourites (`watchlist-favourites/`)**
+   - Tabbed personal library (`All Saved`, `Watchlist`, `Favourites`, `Watched`), live search, type filtering, quick status toggles, and deep links to reviews.
 
 ---
 
-## 🏗️ Project Architecture
+## Running Locally & Testing
 
-FunFusion follows a modular development architecture consisting of four independent modules.
+### Run the full FunFusion app
+```bash
+npm start
+```
+Then open `http://127.0.0.1:4173` in your browser.
 
-Each team member is responsible for developing a separate module. All modules are maintained in a shared GitHub repository.
-
-The modules are integrated through common navigation, shared styling, and session utilities.
-
-**Architecture Flow:**
-
-```text
-              FunFusion
-                  |
-             Login Module
-                  |
-             Home
+### Run all tests
+```bash
+npm test
+npm --prefix blog-review test
+```

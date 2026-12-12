@@ -1,0 +1,566 @@
+(function () {
+  'use strict';
+
+  var catalogApi = window.FunFusionCatalog;
+  var watchlistApi = window.FunFusionWatchlist;
+  var sessionApi = window.FunFusionSession;
+  var navbarApi = window.FunFusionNavbar;
+
+  if (navbarApi) {
+    navbarApi.mount({ basePath: '.', activePage: 'home' });
+  }
+
+  if (!catalogApi || !watchlistApi) return;
+
+  var escapeHtml = catalogApi.escapeHtml;
+  var allItems = catalogApi.getAll();
+  var spotlightIds = ['dune-part-two', 'shadow-protocol', 'severance-s2', 'celestial-voyage'];
+  var spotlightItems = spotlightIds
+    .map(function (id) { return catalogApi.getById(id); })
+    .filter(Boolean);
+
+  var state = {
+    spotlightIndex: 0,
+    typeFilter: 'All',
+    genreFilter: 'All',
+    searchQuery: '',
+    sortBy: 'featured',
+    activeDetailId: null
+  };
+
+  var heroGreetingEl = document.getElementById('heroGreeting');
+  var heroMetricsEl = document.getElementById('heroMetrics');
+  var spotlightEl = document.getElementById('heroSpotlight');
+  var modulesEl = document.getElementById('moduleHighlights');
+  var catalogToolbarEl = document.getElementById('catalogToolbar');
+  var catalogGridEl = document.getElementById('catalogGrid');
+  var editorialGridEl = document.getElementById('editorialSpotlight');
+  var modalRootEl = document.getElementById('detailModalRoot');
+  var lastTriggerEl = null;
+
+  function loadBlogsAndReviewsData() {
+    var fallback = window.BlogsReviewsNS && window.BlogsReviewsNS.seedData
+      ? window.BlogsReviewsNS.seedData
+      : { blogs: [], reviews: [] };
+    try {
+      var raw = window.localStorage.getItem('entertainment_blogs_reviews_v1');
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.blogs) && Array.isArray(parsed.reviews)) {
+        return parsed;
+      }
+    } catch (_) {
+      // Fallback cleanly to seed data.
+    }
+    return fallback;
+  }
+
+  function renderGreetingAndMetrics() {
+    var session = sessionApi ? sessionApi.getSession() : null;
+    if (heroGreetingEl) {
+      if (session) {
+        var displayName = sessionApi.getDisplayName(session);
+        heroGreetingEl.textContent = 'Welcome back, ' + displayName + ' — your stream & watchlist are synced.';
+        heroGreetingEl.hidden = false;
+      } else {
+        heroGreetingEl.hidden = true;
+      }
+    }
+
+    if (!heroMetricsEl) return;
+    var brData = loadBlogsAndReviewsData();
+    var reviewCount = brData.reviews.length;
+    var blogCount = brData.blogs.length;
+    var avg = reviewCount
+      ? (
+          brData.reviews.reduce(function (acc, r) {
+            return acc + (Number(r.rating) || 0);
+          }, 0) / reviewCount
+        ).toFixed(1)
+      : '4.6';
+    var counts = watchlistApi.getCounts();
+
+    heroMetricsEl.innerHTML =
+      '<div class="hf-metric"><span class="hf-metric-val">' + allItems.length + '</span><span class="hf-metric-label">Curated Titles</span></div>' +
+      '<div class="hf-metric"><span class="hf-metric-val">' + escapeHtml(avg) + ' ★</span><span class="hf-metric-label">Avg Critic Score</span></div>' +
+      '<div class="hf-metric"><span class="hf-metric-val">' + (blogCount + reviewCount) + '</span><span class="hf-metric-label">Essays &amp; Reviews</span></div>' +
+      '<div class="hf-metric"><span class="hf-metric-val">' + counts.totalUnique + '</span><span class="hf-metric-label">Saved in Watchlist</span></div>';
+  }
+
+  function renderSpotlight() {
+    if (!spotlightEl || !spotlightItems.length) return;
+    var item = spotlightItems[state.spotlightIndex % spotlightItems.length];
+    var inWatchlist = watchlistApi.isInWatchlist(item.id);
+    var isFav = watchlistApi.isFavourite(item.id);
+
+    var dotsHtml = spotlightItems
+      .map(function (entry, idx) {
+        var active = idx === state.spotlightIndex;
+        return (
+          '<button type="button" class="hf-dot' + (active ? ' is-active' : '') + '" ' +
+          'data-hf-action="select-spotlight" data-index="' + idx + '" ' +
+          'aria-label="Spotlight ' + escapeHtml(entry.title) + '"></button>'
+        );
+      })
+      .join('');
+
+    spotlightEl.innerHTML =
+      '<div class="hf-spotlight-visual">' +
+        '<div class="hf-spotlight-top-meta">' +
+          '<span class="hf-pill-badge">' + escapeHtml(item.badge) + ' · ' + escapeHtml(item.type) + '</span>' +
+          '<span class="hf-pill-badge hf-pill-badge--gold">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
+        '</div>' +
+        catalogApi.renderPosterVisual(item) +
+        '<a href="./login/assets/poster-collage.jpg" target="_blank" rel="noopener" class="hf-spotlight-collage" title="FunFusion Originals Poster Collage">' +
+          '<img src="./login/assets/poster-collage.jpg" alt="FunFusion Originals movie poster collage" />' +
+        '</a>' +
+      '</div>' +
+      '<div class="hf-spotlight-body">' +
+        '<div class="hf-spotlight-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
+        '<p class="hf-spotlight-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
+        '<div class="hf-spotlight-actions">' +
+          '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '">Inspect Title</button>' +
+          '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
+            (inWatchlist ? '✓ In Watchlist' : '+ Watchlist') +
+          '</button>' +
+          '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-label="Toggle favourite">' +
+            (isFav ? '♥ Favourited' : '♡ Favourite') +
+          '</button>' +
+        '</div>' +
+        '<div class="hf-spotlight-dots">' +
+          '<div class="hf-dots-group" role="tablist" aria-label="Featured spotlight switcher">' + dotsHtml + '</div>' +
+          '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="next-spotlight">Next Pick →</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderModuleHighlights() {
+    if (!modulesEl) return;
+    var brData = loadBlogsAndReviewsData();
+    var counts = watchlistApi.getCounts();
+    var session = sessionApi ? sessionApi.getSession() : null;
+
+    modulesEl.innerHTML =
+      '<a href="#catalog" class="hf-module-card">' +
+        '<span class="hf-module-icon" aria-hidden="true">🎬</span>' +
+        '<h3>Curated Movie &amp; TV Catalog</h3>' +
+        '<p>Filter ' + allItems.length + ' featured movies and series across Sci-Fi, Thriller, Action, Crime, and Drama.</p>' +
+        '<span class="hf-module-cta">Browse titles ↓</span>' +
+      '</a>' +
+      '<a href="./blog-review/index.html" class="hf-module-card hf-module-card--gold">' +
+        '<span class="hf-module-icon" aria-hidden="true">✍</span>' +
+        '<h3>Editorial Blogs &amp; Reviews</h3>' +
+        '<p>Explore ' + brData.blogs.length + ' cinema essays and ' + brData.reviews.length + ' spoiler-safe critic &amp; audience reviews.</p>' +
+        '<span class="hf-module-cta">Open Blogs &amp; Reviews →</span>' +
+      '</a>' +
+      '<a href="./watchlist-favourites/index.html" class="hf-module-card hf-module-card--teal">' +
+        '<span class="hf-module-icon" aria-hidden="true">★</span>' +
+        '<h3>Watchlist &amp; Favourites</h3>' +
+        '<p>Manage your personal queue (' + counts.totalUnique + ' saved) across Watchlist, Favourites, and Watched lists.</p>' +
+        '<span class="hf-module-cta">View saved library →</span>' +
+      '</a>' +
+      '<a href="./login/index.html" class="hf-module-card hf-module-card--violet">' +
+        '<span class="hf-module-icon" aria-hidden="true">👤</span>' +
+        '<h3>Member Session</h3>' +
+        '<p>' + (session ? 'Signed in as ' + escapeHtml(sessionApi.getDisplayName(session)) + ' via ' + escapeHtml(session.provider) + '.' : 'Sign in with email or social demo login to personalize your session.') + '</p>' +
+        '<span class="hf-module-cta">' + (session ? 'Manage session →' : 'Sign in now →') + '</span>' +
+      '</a>';
+  }
+
+  function getFilteredCatalog() {
+    var q = state.searchQuery.trim().toLowerCase();
+    var list = allItems.filter(function (item) {
+      if (state.typeFilter !== 'All' && item.type !== state.typeFilter) return false;
+      if (state.genreFilter !== 'All' && item.genre !== state.genreFilter) return false;
+      if (!q) return true;
+      var haystack = [
+        item.title,
+        item.genre,
+        item.director,
+        item.synopsis,
+        (item.cast || []).join(' '),
+        (item.tags || []).join(' ')
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.indexOf(q) !== -1;
+    });
+
+    if (state.sortBy === 'rated') {
+      return list.slice().sort(function (a, b) {
+        return b.rating - a.rating || b.year - a.year;
+      });
+    }
+    if (state.sortBy === 'newest') {
+      return list.slice().sort(function (a, b) {
+        return b.year - a.year || b.rating - a.rating;
+      });
+    }
+    return list;
+  }
+
+  function renderCatalogToolbar(preserveFocus) {
+    if (!catalogToolbarEl) return;
+    var activeEl = document.activeElement;
+    var wasSearchFocused = preserveFocus && activeEl && activeEl.id === 'hfCatalogSearch';
+    var selStart = wasSearchFocused ? activeEl.selectionStart : null;
+    var selEnd = wasSearchFocused ? activeEl.selectionEnd : null;
+
+    var typeHtml = ['All', 'Movies', 'TV Shows']
+      .map(function (t) {
+        var active = state.typeFilter === t;
+        return (
+          '<button type="button" class="hf-pill' + (active ? ' is-active' : '') + '" ' +
+          'data-hf-action="filter-type" data-value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</button>'
+        );
+      })
+      .join('');
+
+    var genres = ['All'].concat(catalogApi.getGenres());
+    var genreHtml = genres
+      .map(function (g) {
+        var active = state.genreFilter === g;
+        var label = g === 'All' ? 'All Genres' : g;
+        return (
+          '<button type="button" class="hf-pill hf-pill--genre' + (active ? ' is-active' : '') + '" ' +
+          'data-hf-action="filter-genre" data-value="' + escapeHtml(g) + '">' + escapeHtml(label) + '</button>'
+        );
+      })
+      .join('');
+
+    catalogToolbarEl.innerHTML =
+      '<div class="hf-toolbar-row">' +
+        '<div class="hf-pills" role="group" aria-label="Media type filter">' + typeHtml + '</div>' +
+        '<div class="hf-controls-right">' +
+          '<input type="search" id="hfCatalogSearch" class="hf-input" placeholder="Search titles, directors, cast..." value="' + escapeHtml(state.searchQuery) + '" aria-label="Search catalog" />' +
+          '<select id="hfCatalogSort" class="hf-select" aria-label="Sort catalog">' +
+            '<option value="featured"' + (state.sortBy === 'featured' ? ' selected' : '') + '>Sort: Featured</option>' +
+            '<option value="rated"' + (state.sortBy === 'rated' ? ' selected' : '') + '>Sort: Top Rated</option>' +
+            '<option value="newest"' + (state.sortBy === 'newest' ? ' selected' : '') + '>Sort: Newest</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="hf-pills" role="group" aria-label="Genre filter">' + genreHtml + '</div>';
+
+    if (wasSearchFocused) {
+      var input = document.getElementById('hfCatalogSearch');
+      if (input) {
+        input.focus();
+        if (selStart !== null && typeof input.setSelectionRange === 'function') {
+          input.setSelectionRange(selStart, selEnd);
+        }
+      }
+    }
+  }
+
+  function renderCatalogGrid() {
+    if (!catalogGridEl) return;
+    var items = getFilteredCatalog();
+    if (!items.length) {
+      catalogGridEl.innerHTML =
+        '<div class="hf-empty" style="grid-column: 1 / -1;">' +
+          '<p>No movies or series match your current filters.</p>' +
+          '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm" data-hf-action="clear-catalog-filters">Clear All Filters</button>' +
+        '</div>';
+      return;
+    }
+
+    catalogGridEl.innerHTML = items
+      .map(function (item) {
+        var inWatchlist = watchlistApi.isInWatchlist(item.id);
+        var isFav = watchlistApi.isFavourite(item.id);
+        return (
+          '<article class="hf-card">' +
+            '<div class="hf-card-poster">' +
+              '<div class="hf-card-badges">' +
+                '<span class="hf-pill-badge">' + escapeHtml(item.badge) + '</span>' +
+                '<span class="hf-pill-badge hf-pill-badge--gold">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
+              '</div>' +
+              catalogApi.renderPosterVisual(item) +
+            '</div>' +
+            '<div class="hf-card-body">' +
+              '<div class="hf-card-meta">' +
+                '<span>' + escapeHtml(item.type) + '</span>' +
+                '<span>' + escapeHtml(item.duration) + '</span>' +
+              '</div>' +
+              '<p class="hf-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
+              '<div class="hf-card-actions">' +
+                '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
+                  (inWatchlist ? '✓ Watchlist' : '+ Watchlist') +
+                '</button>' +
+                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="Toggle favourite for ' + escapeHtml(item.title) + '">' +
+                  (isFav ? '♥' : '♡') +
+                '</button>' +
+                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '" style="margin-left:auto;">Details →</button>' +
+              '</div>' +
+            '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+  }
+
+  function renderEditorialSpotlight() {
+    if (!editorialGridEl) return;
+    var brData = loadBlogsAndReviewsData();
+    var topBlogs = brData.blogs.slice(0, 2);
+    var topReviews = brData.reviews.slice(0, 2);
+
+    var blogsHtml = topBlogs
+      .map(function (b) {
+        var href = './blog-review/index.html?blog=' + encodeURIComponent(b.id);
+        return (
+          '<article class="hf-feed-item">' +
+            '<div class="hf-feed-meta">' +
+              '<span>' + escapeHtml(b.category) + ' · ' + escapeHtml(b.subCategory) + '</span>' +
+              '<span>' + escapeHtml(b.readTime) + '</span>' +
+            '</div>' +
+            '<h4 class="hf-feed-title"><a href="' + escapeHtml(href) + '">' + escapeHtml(b.title) + '</a></h4>' +
+            '<p class="hf-feed-excerpt">' + escapeHtml(b.excerpt) + '</p>' +
+            '<div class="hf-feed-meta"><span>By ' + escapeHtml(b.author) + '</span><a href="' + escapeHtml(href) + '">Read essay →</a></div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    var reviewsHtml = topReviews
+      .map(function (r) {
+        var href = './blog-review/index.html?tab=reviews&q=' + encodeURIComponent(r.mediaTitle);
+        var bodyContent = r.containsSpoiler
+          ? '<p class="hf-spoiler-notice">Spoiler Alert: Open full review inside Blogs &amp; Reviews to reveal plot details safely.</p>'
+          : '<p class="hf-feed-excerpt">' + escapeHtml(r.body) + '</p>';
+        return (
+          '<article class="hf-feed-item">' +
+            '<div class="hf-feed-meta">' +
+              '<span>' + escapeHtml(r.mediaTitle) + ' (' + escapeHtml(r.mediaType) + ')</span>' +
+              '<span style="color: var(--ff-gold); font-weight: 700;">★ ' + escapeHtml(Number(r.rating).toFixed(1)) + '</span>' +
+            '</div>' +
+            '<h4 class="hf-feed-title"><a href="' + escapeHtml(href) + '">“' + escapeHtml(r.headline) + '”</a></h4>' +
+            bodyContent +
+            '<div class="hf-feed-meta"><span>' + escapeHtml(r.reviewerName) + ' · ' + escapeHtml(r.reviewerType) + '</span><a href="' + escapeHtml(href) + '">View review →</a></div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    editorialGridEl.innerHTML =
+      '<div class="hf-editorial-col">' +
+        '<div class="hf-editorial-col-head">' +
+          '<h3>Latest Editorial Essays</h3>' +
+          '<a href="./blog-review/index.html?tab=blogs">All essays →</a>' +
+        '</div>' +
+        blogsHtml +
+      '</div>' +
+      '<div class="hf-editorial-col">' +
+        '<div class="hf-editorial-col-head">' +
+          '<h3>Community &amp; Critic Reviews</h3>' +
+          '<a href="./blog-review/index.html?tab=reviews">Write or browse reviews →</a>' +
+        '</div>' +
+        reviewsHtml +
+      '</div>';
+  }
+
+  function renderDetailModal() {
+    if (!modalRootEl) return;
+    if (!state.activeDetailId) {
+      modalRootEl.innerHTML = '';
+      document.body.style.overflow = '';
+      if (lastTriggerEl && document.contains(lastTriggerEl)) {
+        lastTriggerEl.focus();
+        lastTriggerEl = null;
+      }
+      return;
+    }
+
+    var item = catalogApi.getById(state.activeDetailId);
+    if (!item) return;
+
+    var inWatchlist = watchlistApi.isInWatchlist(item.id);
+    var isFav = watchlistApi.isFavourite(item.id);
+    var isWatched = watchlistApi.isWatched(item.id);
+    var reviewsHref = './blog-review/index.html?q=' + encodeURIComponent(item.reviewQuery || item.title);
+    var essayHref = item.blogId
+      ? './blog-review/index.html?blog=' + encodeURIComponent(item.blogId)
+      : './blog-review/index.html';
+
+    var tagsHtml = (item.tags || [])
+      .map(function (t) {
+        return '<span class="hf-tag">' + escapeHtml(t) + '</span>';
+      })
+      .join('');
+
+    modalRootEl.innerHTML =
+      '<div class="hf-modal-backdrop" data-hf-action="close-modal-backdrop">' +
+        '<div class="hf-modal" role="dialog" aria-modal="true" aria-labelledby="hfModalTitle">' +
+          '<div class="hf-modal-hero">' +
+            '<button type="button" class="hf-modal-close" data-hf-action="close-modal" aria-label="Close title details">✕</button>' +
+            catalogApi.renderPosterVisual(item) +
+          '</div>' +
+          '<div class="hf-modal-body">' +
+            '<h2 id="hfModalTitle" style="margin:0; font-size:1.5rem;">' + escapeHtml(item.title) + '</h2>' +
+            '<div class="hf-modal-meta-row">' +
+              '<span><strong>Type:</strong> ' + escapeHtml(item.type) + '</span>' +
+              '<span><strong>Year:</strong> ' + escapeHtml(item.year) + '</span>' +
+              '<span><strong>Runtime:</strong> ' + escapeHtml(item.duration) + '</span>' +
+              '<span><strong>Score:</strong> ★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
+            '</div>' +
+            '<p style="margin:0; color:#e2e8f0;">' + escapeHtml(item.synopsis) + '</p>' +
+            '<div class="hf-modal-meta-row">' +
+              '<span><strong>Creator / Director:</strong> ' + escapeHtml(item.director) + '</span>' +
+              '<span><strong>Cast:</strong> ' + escapeHtml((item.cast || []).join(', ')) + '</span>' +
+            '</div>' +
+            '<div class="hf-tag-list">' + tagsHtml + '</div>' +
+            '<div class="hf-card-actions">' +
+              '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
+                (inWatchlist ? '✓ In Watchlist' : '+ Add to Watchlist') +
+              '</button>' +
+              '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '">' +
+                (isFav ? '♥ Favourited' : '♡ Favourite') +
+              '</button>' +
+              '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm' + (isWatched ? ' is-active' : '') + '" data-hf-action="toggle-watched" data-id="' + escapeHtml(item.id) + '">' +
+                (isWatched ? '✓ Watched' : 'Mark Watched') +
+              '</button>' +
+              '<a href="' + escapeHtml(reviewsHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Read Reviews →</a>' +
+              (item.blogId ? '<a href="' + escapeHtml(essayHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Related Essay →</a>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    document.body.style.overflow = 'hidden';
+    var closeBtn = modalRootEl.querySelector('.hf-modal-close');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function renderAll(preserveSearchFocus) {
+    renderGreetingAndMetrics();
+    renderSpotlight();
+    renderModuleHighlights();
+    renderCatalogToolbar(preserveSearchFocus);
+    renderCatalogGrid();
+    renderEditorialSpotlight();
+    renderDetailModal();
+  }
+
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('[data-hf-action]');
+    if (!el) return;
+    var action = el.getAttribute('data-hf-action');
+    var id = el.getAttribute('data-id');
+
+    switch (action) {
+      case 'select-spotlight':
+        state.spotlightIndex = Number(el.getAttribute('data-index')) || 0;
+        renderSpotlight();
+        break;
+      case 'next-spotlight':
+        state.spotlightIndex = (state.spotlightIndex + 1) % spotlightItems.length;
+        renderSpotlight();
+        break;
+      case 'filter-type':
+        state.typeFilter = el.getAttribute('data-value') || 'All';
+        renderCatalogToolbar(false);
+        renderCatalogGrid();
+        break;
+      case 'filter-genre':
+        state.genreFilter = el.getAttribute('data-value') || 'All';
+        renderCatalogToolbar(false);
+        renderCatalogGrid();
+        break;
+      case 'clear-catalog-filters':
+        state.typeFilter = 'All';
+        state.genreFilter = 'All';
+        state.searchQuery = '';
+        renderCatalogToolbar(false);
+        renderCatalogGrid();
+        break;
+      case 'toggle-watchlist':
+        watchlistApi.toggleWatchlist(id);
+        renderAll(false);
+        break;
+      case 'toggle-favourite':
+        watchlistApi.toggleFavourite(id);
+        renderAll(false);
+        break;
+      case 'toggle-watched':
+        watchlistApi.toggleWatched(id);
+        renderAll(false);
+        break;
+      case 'open-detail':
+        lastTriggerEl = el;
+        state.activeDetailId = id;
+        renderDetailModal();
+        break;
+      case 'close-modal':
+        state.activeDetailId = null;
+        renderDetailModal();
+        break;
+      case 'close-modal-backdrop':
+        if (event.target === el) {
+          state.activeDetailId = null;
+          renderDetailModal();
+        }
+        break;
+      default:
+        break;
+    }
+  });
+
+  document.addEventListener('input', function (event) {
+    if (event.target && event.target.id === 'hfCatalogSearch') {
+      state.searchQuery = event.target.value;
+      renderCatalogGrid();
+    }
+  });
+
+  document.addEventListener('change', function (event) {
+    if (event.target && event.target.id === 'hfCatalogSort') {
+      state.sortBy = event.target.value || 'featured';
+      renderCatalogGrid();
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && state.activeDetailId) {
+      state.activeDetailId = null;
+      renderDetailModal();
+    }
+  });
+
+  window.addEventListener('funfusion:session-change', function () {
+    renderGreetingAndMetrics();
+    renderModuleHighlights();
+  });
+
+  window.addEventListener('funfusion:watchlist-change', function () {
+    renderGreetingAndMetrics();
+    renderSpotlight();
+    renderModuleHighlights();
+    renderCatalogGrid();
+    renderDetailModal();
+  });
+
+  function setupScrollReveal() {
+    var nodes = document.querySelectorAll('.hf-reveal');
+    if (!nodes.length) return;
+    if (typeof window.IntersectionObserver !== 'function') {
+      nodes.forEach(function (n) { n.classList.add('is-visible'); });
+      return;
+    }
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08 }
+    );
+    nodes.forEach(function (n) { observer.observe(n); });
+  }
+
+  renderAll(false);
+  setupScrollReveal();
+})();

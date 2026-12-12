@@ -12,11 +12,12 @@
 }
 
 body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: radial-gradient(
     circle at 30% 20%,
     #3d547a 0%,
-    var(--ff-bg-backdrop) 55%,
-    var(--ff-bg-backdrop-deep) 100%
+    var(--ff-bg-backdrop, #1e293b) 55%,
+    var(--ff-bg-backdrop-deep, #0b0f17) 100%
   );
 }
 
@@ -28,6 +29,12 @@ body {
   padding: 24px;
 }
 
+.page-wrapper *,
+.page-wrapper *::before,
+.page-wrapper *::after {
+  box-sizing: border-box;
+}
+
 .login-card {
   width: 100%;
   max-width: 920px;
@@ -37,6 +44,7 @@ body {
   grid-template-columns: 1.18fr 1fr;
   box-shadow: 0 28px 64px rgba(10, 16, 28, 0.55);
   overflow: hidden;
+  border-radius: 14px;
 }
 
 /* Left Poster Collage Panel */
@@ -94,21 +102,77 @@ body {
   letter-spacing: -0.02em;
   color: var(--brand-red);
   text-decoration: none;
-  margin-bottom: 36px;
+  margin-bottom: 30px;
+  border-radius: 6px;
 }
 
 .auth-title {
+  margin: 0 0 6px;
   font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
-  margin-bottom: 6px;
 }
 
 .auth-subtitle {
-  font-size: 0.72rem;
+  margin: 0;
+  font-size: 0.78rem;
   font-weight: 400;
   color: var(--text-muted);
+}
+
+/* Active Session Banner */
+.session-banner {
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: rgba(242, 12, 24, 0.12);
+  border: 1px solid rgba(242, 12, 24, 0.36);
+  text-align: center;
+}
+
+.session-banner-text {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  color: #f3f5f9;
+  word-break: break-word;
+}
+
+.session-banner-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.session-link-primary {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--brand-red);
+  padding: 4px 10px;
+  border-radius: 5px;
+  text-decoration: none;
+}
+
+.session-link-primary:hover {
+  background: var(--brand-red-hover);
+}
+
+.session-link-clear {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.session-link-clear:hover {
+  color: #ffffff;
 }
 
 /* Form */
@@ -132,14 +196,14 @@ body {
   background-color: var(--input-bg);
   color: var(--text-dark);
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   outline: none;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .text-input::placeholder {
-  color: #a0a0a0;
+  color: #8c8c8c;
   font-weight: 400;
 }
 
@@ -154,8 +218,9 @@ body {
 }
 
 .form-feedback {
+  margin: 0;
   min-height: 16px;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   line-height: 1.4;
   text-align: center;
   color: #ff6b6b;
@@ -217,7 +282,7 @@ body {
   gap: 10px;
   margin: 18px 0 14px;
   color: var(--text-muted);
-  font-size: 0.65rem;
+  font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.05em;
 }
@@ -272,10 +337,17 @@ body {
   flex-shrink: 0;
 }
 
+.demo-caption {
+  margin: 12px 0 0;
+  font-size: 0.68rem;
+  color: #888888;
+  text-align: center;
+}
+
 /* Footer */
 .auth-footer {
-  margin-top: 20px;
-  font-size: 0.7rem;
+  margin-top: 16px;
+  font-size: 0.74rem;
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -285,15 +357,41 @@ body {
 .signup-link {
   background: none;
   border: none;
+  padding: 2px 4px;
   color: var(--brand-red);
   font-family: inherit;
-  font-size: 0.7rem;
+  font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .signup-link:hover {
   text-decoration: underline;
+}
+
+.guest-link {
+  margin-top: 14px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.guest-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.primary-btn:focus-visible,
+.social-btn:focus-visible,
+.signup-link:focus-visible,
+.brand-logo:focus-visible,
+.guest-link:focus-visible,
+.session-link-primary:focus-visible,
+.session-link-clear:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
 }
 
 /* Responsive */
@@ -310,10 +408,20 @@ body {
   }
 
   .brand-logo {
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
 
   .auth-panel {
     padding: 32px 24px;
+  }
+}
+
+@media (max-width: 420px) {
+  .page-wrapper {
+    padding: 14px;
+  }
+
+  .auth-panel {
+    padding: 26px 18px;
   }
 }

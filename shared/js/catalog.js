@@ -1,0 +1,347 @@
+(function (global) {
+  'use strict';
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  var ITEMS = [
+    {
+      id: 'shadow-protocol',
+      title: 'Shadow Protocol',
+      type: 'Movies',
+      year: 2026,
+      genre: 'Action',
+      tags: ['Espionage', 'Action', '4K HDR'],
+      rating: 4.7,
+      duration: '2h 14m',
+      badge: 'Original',
+      director: 'Julian Vance',
+      cast: ['Daniel Brooks', 'Nadia Volkov', 'Kenji Sato'],
+      synopsis:
+        'When a covert intelligence cipher leaks across three European capitals, a disavowed field operative has twelve hours to uncover the mole inside his own agency.',
+      palette: { from: '#0f172a', via: '#1e3a5f', accent: '#f20c18' },
+      motif: 'crosshair',
+      reviewQuery: 'Dune'
+    },
+    {
+      id: 'dune-part-two',
+      title: 'Dune: Part Two',
+      type: 'Movies',
+      year: 2024,
+      genre: 'Sci-Fi',
+      tags: ['Sci-Fi', 'Epic', 'IMAX'],
+      rating: 4.9,
+      duration: '2h 46m',
+      badge: 'Critics Pick',
+      director: 'Denis Villeneuve',
+      cast: ['Timothee Chalamet', 'Zendaya', 'Rebecca Ferguson'],
+      synopsis:
+        'Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family, facing a tragic choice between love and fate.',
+      palette: { from: '#1c1208', via: '#78350f', accent: '#f59e0b' },
+      motif: 'eclipse',
+      blogId: 'blog-dune-soundscape',
+      reviewQuery: 'Dune: Part Two'
+    },
+    {
+      id: 'severance-s2',
+      title: 'Severance (Season 2)',
+      type: 'TV Shows',
+      year: 2025,
+      genre: 'Thriller',
+      tags: ['Mystery', 'Sci-Fi', 'Series'],
+      rating: 4.9,
+      duration: '10 Episodes',
+      badge: 'Critics Pick',
+      director: 'Ben Stiller & Dan Erickson',
+      cast: ['Adam Scott', 'Britt Lower', 'Zach Cherry'],
+      synopsis:
+        'Mark and the Macrodata Refinement team confront the chilling consequences of tampering with the severance barrier as Lumon tightens its grip on every corridor.',
+      palette: { from: '#0a1622', via: '#0f3b4c', accent: '#14b8a6' },
+      motif: 'corridor',
+      reviewQuery: 'Severance'
+    },
+    {
+      id: 'neon-cipher',
+      title: 'Neon Cipher',
+      type: 'Movies',
+      year: 2026,
+      genre: 'Sci-Fi',
+      tags: ['Cyberpunk', 'Thriller', 'Synth'],
+      rating: 4.6,
+      duration: '2h 05m',
+      badge: 'Original',
+      director: 'Sora Takahashi',
+      cast: ['Lucas Kane', 'Mira Chen', 'Viktor Orlov'],
+      synopsis:
+        'In a rain-soaked megacity wired by neural contracts, an underground data courier intercepts an unencrypted memory fragment worth starting a corporate war over.',
+      palette: { from: '#061414', via: '#064e3b', accent: '#10b981' },
+      motif: 'matrix',
+      reviewQuery: 'Sci-Fi'
+    },
+    {
+      id: 'andor-s2',
+      title: 'Andor (Season 2)',
+      type: 'TV Shows',
+      year: 2025,
+      genre: 'Sci-Fi',
+      tags: ['Espionage', 'Drama', 'Series'],
+      rating: 4.8,
+      duration: '12 Episodes',
+      badge: 'Trending',
+      director: 'Tony Gilroy',
+      cast: ['Diego Luna', 'Stellan Skarsgard', 'Genevieve O’Reilly'],
+      synopsis:
+        'As political tension escalates toward open rebellion, Cassian Andor navigates shifting alliances and impossible sacrifices across four pivotal years.',
+      palette: { from: '#1a1114', via: '#4c1d24', accent: '#f20c18' },
+      motif: 'orbit',
+      reviewQuery: 'Andor'
+    },
+    {
+      id: 'celestial-voyage',
+      title: 'Celestial Voyage',
+      type: 'Movies',
+      year: 2025,
+      genre: 'Sci-Fi',
+      tags: ['Space', 'Adventure', 'Dolby Atmos'],
+      rating: 4.8,
+      duration: '2h 28m',
+      badge: 'Featured',
+      director: 'Elena Vance',
+      cast: ['Maya Sterling', 'Owen Reid', 'Amina Diallo'],
+      synopsis:
+        'An isolated deep-space surveyor detects a resonant radio pulse beneath Saturn’s rings, forcing a solitary astronaut to chart beyond mapped telemetry.',
+      palette: { from: '#090d1d', via: '#1e2b58', accent: '#f59e0b' },
+      motif: 'saturn',
+      blogId: 'blog-practical-effects-revival',
+      reviewQuery: 'Sci-Fi'
+    },
+    {
+      id: 'sinners',
+      title: 'Sinners',
+      type: 'Movies',
+      year: 2025,
+      genre: 'Thriller',
+      tags: ['Thriller', 'Music', 'Period Drama'],
+      rating: 4.5,
+      duration: '2h 17m',
+      badge: 'Trending',
+      director: 'Ryan Coogler',
+      cast: ['Michael B. Jordan', 'Hailee Steinfeld', 'Delroy Lindo'],
+      synopsis:
+        'Trying to leave their troubled lives behind, twin brothers return to their hometown to start again, only to discover an even greater evil waiting to welcome them.',
+      palette: { from: '#1a0a0d', via: '#5b131d', accent: '#fb7185' },
+      motif: 'spotlight',
+      reviewQuery: 'Sinners'
+    },
+    {
+      id: 'black-ledger',
+      title: 'Black Ledger',
+      type: 'Movies',
+      year: 2025,
+      genre: 'Mystery',
+      tags: ['Neo-Noir', 'Detective', 'Drama'],
+      rating: 4.5,
+      duration: '1h 58m',
+      badge: 'Original',
+      director: 'Arthur Pendelton',
+      cast: ['Gabriel Cross', 'Claire Fontaine', 'Hector Silva'],
+      synopsis:
+        'A weary harbor investigator follows a trail of burned accounting books through 1950s rain-lashed alleys, where every witness owes the same syndicate.',
+      palette: { from: '#111318', via: '#272b36', accent: '#e5e7eb' },
+      motif: 'noir',
+      reviewQuery: 'Noir'
+    },
+    {
+      id: 'the-bear-s3',
+      title: 'The Bear (Season 3)',
+      type: 'TV Shows',
+      year: 2024,
+      genre: 'Drama',
+      tags: ['Drama', 'Culinary', 'Series'],
+      rating: 4.4,
+      duration: '10 Episodes',
+      badge: 'Critics Pick',
+      director: 'Christopher Storer',
+      cast: ['Jeremy Allen White', 'Ayo Edebiri', 'Ebon Moss-Bachrach'],
+      synopsis:
+        'Carmy, Sydney, and Richie push their newly elevated Chicago kitchen toward perfection while wrestling with grief, ambition, and relentless standards.',
+      palette: { from: '#101521', via: '#24304a', accent: '#60a5fa' },
+      motif: 'flame',
+      blogId: 'blog-prestige-tv-episodes',
+      reviewQuery: 'The Bear'
+    },
+    {
+      id: 'the-syndicate',
+      title: 'The Syndicate',
+      type: 'TV Shows',
+      year: 2025,
+      genre: 'Crime',
+      tags: ['Crime', 'Drama', 'Series'],
+      rating: 4.6,
+      duration: '8 Episodes',
+      badge: 'Original',
+      director: 'Marco Bellini',
+      cast: ['Vincent Moretti', 'Sofia Conti', 'David Mercer'],
+      synopsis:
+        'After forty years steering maritime trade and municipal power, a patriarch watches loyalty fracture across three competing families in one brutal winter.',
+      palette: { from: '#170d09', via: '#451a03', accent: '#d97706' },
+      motif: 'pillar',
+      blogId: 'blog-prestige-tv-episodes',
+      reviewQuery: 'Drama'
+    },
+    {
+      id: 'chrono-88',
+      title: 'Chrono 88',
+      type: 'TV Shows',
+      year: 2026,
+      genre: 'Sci-Fi',
+      tags: ['Retro', 'Synthwave', 'Adventure'],
+      rating: 4.4,
+      duration: '8 Episodes',
+      badge: 'Original',
+      director: 'Maxine Holloway',
+      cast: ['Devon Cole', 'Tessa Park', 'Leo Ramirez'],
+      synopsis:
+        'Two late-night radio engineers tune an analog console that rewinds local time by 24 hours—each reset rewriting the neon skyline outside their studio.',
+      palette: { from: '#190a2b', via: '#4c1d95', accent: '#ec4899' },
+      motif: 'horizon',
+      reviewQuery: 'Comedy'
+    },
+    {
+      id: 'dust-fury',
+      title: 'Dust Fury',
+      type: 'Movies',
+      year: 2026,
+      genre: 'Action',
+      tags: ['Action', 'Chase', 'IMAX'],
+      rating: 4.3,
+      duration: '1h 54m',
+      badge: 'Original',
+      director: 'Troy Callahan',
+      cast: ['Jax Ryder', 'Kira Voss', 'Marcus Bell'],
+      synopsis:
+        'Across a sun-scorched desert highway, an armored convoy carrying clean-water reserves becomes the target of rival motor gangs in a nonstop practical-stunt showdown.',
+      palette: { from: '#1c1008', via: '#7c2d12', accent: '#fb923c' },
+      motif: 'chevron',
+      blogId: 'blog-practical-effects-revival',
+      reviewQuery: 'Movies'
+    }
+  ];
+
+  function renderMotifSvg(motif, accent) {
+    var color = escapeHtml(accent || '#f20c18');
+    switch (motif) {
+      case 'saturn':
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<circle cx="60" cy="56" r="24" fill="' + color + '" fill-opacity="0.24" stroke="' + color + '" stroke-width="2" />' +
+            '<ellipse cx="60" cy="56" rx="48" ry="13" transform="rotate(-18 60 56)" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2" />' +
+            '<circle cx="94" cy="24" r="2" fill="#fff" />' +
+            '<circle cx="24" cy="30" r="1.5" fill="#fff" />' +
+          '</svg>'
+        );
+      case 'crosshair':
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<circle cx="60" cy="60" r="32" fill="none" stroke="' + color + '" stroke-width="2" stroke-opacity="0.7" />' +
+            '<circle cx="60" cy="60" r="16" fill="' + color + '" fill-opacity="0.18" stroke="#fff" stroke-width="1.5" />' +
+            '<path d="M60 16v18M60 86v18M16 60h18M86 60h18" stroke="rgba(255,255,255,0.6)" stroke-width="2" />' +
+          '</svg>'
+        );
+      case 'horizon':
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<circle cx="60" cy="52" r="26" fill="' + color + '" fill-opacity="0.35" />' +
+            '<path d="M12 68h96M20 78h80M28 88h64M38 98h44" stroke="rgba(255,255,255,0.55)" stroke-width="2" />' +
+          '</svg>'
+        );
+      case 'corridor':
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<rect x="24" y="20" width="72" height="80" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="2" />' +
+            '<rect x="38" y="32" width="44" height="56" fill="none" stroke="' + color + '" stroke-width="2" />' +
+            '<rect x="49" y="44" width="22" height="32" fill="' + color + '" fill-opacity="0.26" />' +
+          '</svg>'
+        );
+      case 'matrix':
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<path d="M30 22v76M48 16v88M66 28v64M84 18v84" stroke="' + color + '" stroke-width="2.5" stroke-dasharray="6 5" stroke-opacity="0.7" />' +
+            '<rect x="36" y="42" width="48" height="36" rx="6" fill="rgba(11,14,20,0.6)" stroke="rgba(255,255,255,0.5)" stroke-width="1.5" />' +
+          '</svg>'
+        );
+      default:
+        return (
+          '<svg viewBox="0 0 120 120" class="ff-poster-svg" aria-hidden="true">' +
+            '<circle cx="60" cy="58" r="30" fill="' + color + '" fill-opacity="0.22" />' +
+            '<polygon points="50,42 80,58 50,74" fill="rgba(255,255,255,0.85)" />' +
+          '</svg>'
+        );
+    }
+  }
+
+  function renderPosterVisual(item) {
+    var palette = item.palette || { from: '#121723', via: '#1e293b', accent: '#f20c18' };
+    var style =
+      'background: radial-gradient(circle at 80% 18%, ' +
+      escapeHtml(palette.accent) +
+      '40 0%, transparent 55%), linear-gradient(155deg, ' +
+      escapeHtml(palette.from) +
+      ' 0%, ' +
+      escapeHtml(palette.via) +
+      ' 100%);';
+
+    return (
+      '<div class="ff-poster-art" style="' + style + '">' +
+        renderMotifSvg(item.motif, palette.accent) +
+        '<div class="ff-poster-title-overlay">' +
+          '<span class="ff-poster-year">' + escapeHtml(item.year) + ' · ' + escapeHtml(item.genre) + '</span>' +
+          '<span class="ff-poster-wordmark">' + escapeHtml(item.title) + '</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function getAll() {
+    return ITEMS.slice();
+  }
+
+  function getById(id) {
+    return ITEMS.find(function (item) {
+      return item.id === id;
+    }) || null;
+  }
+
+  function getGenres() {
+    var seen = {};
+    var genres = [];
+    ITEMS.forEach(function (item) {
+      if (!seen[item.genre]) {
+        seen[item.genre] = true;
+        genres.push(item.genre);
+      }
+    });
+    return genres;
+  }
+
+  var api = {
+    ITEMS: ITEMS,
+    getAll: getAll,
+    getById: getById,
+    getGenres: getGenres,
+    renderPosterVisual: renderPosterVisual,
+    escapeHtml: escapeHtml
+  };
+
+  global.FunFusionCatalog = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

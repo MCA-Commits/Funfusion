@@ -1,0 +1,19 @@
+{
+  "name": "funfusion",
+  "version": "1.0.0",
+  "description": "FunFusion — Modular Entertainment, Movies, TV Shows, Blogs & Reviews, and Watchlist web application.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/funfusion.test.js"
+  },
+  "keywords": [
+    "entertainment",
+    "movies",
+    "tv-shows",
+    "watchlist",
+    "blogs-reviews",
+    "vanilla-js"
+  ],
+  "license": "MIT"
+}

@@ -1,5 +1,5 @@
-// Connect your teammate's Home page here (e.g. "../home/index.html" or a full URL)
-const HOME_PAGE_URL = "../home/index.html";
+const HOME_PAGE_URL = "../index.html";
+const FALLBACK_HOME_URL = "../home/index.html";
 
 const authForm = document.getElementById("authForm");
 const emailInput = document.getElementById("emailInput");
@@ -10,9 +10,48 @@ const authSubtitle = document.getElementById("authSubtitle");
 const footerPrompt = document.getElementById("footerPrompt");
 const toggleModeBtn = document.getElementById("toggleModeBtn");
 const socialButtons = document.querySelectorAll(".social-btn");
+const sessionBanner = document.getElementById("sessionBanner");
+const sessionBannerText = document.getElementById("sessionBannerText");
+const signOutBtn = document.getElementById("signOutBtn");
 
-const sessionApi = window.FunFusionSession;
+const sessionApi = window.FunFusionSession || {
+  getSession() {
+    try {
+      const raw = window.localStorage.getItem("FunFusionSession");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+  setSession(data) {
+    try {
+      window.localStorage.setItem("FunFusionSession", JSON.stringify(data));
+    } catch {
+      // Ignore storage errors gracefully.
+    }
+    return data;
+  },
+  clearSession() {
+    try {
+      window.localStorage.removeItem("FunFusionSession");
+    } catch {
+      // Ignore storage errors gracefully.
+    }
+  }
+};
+
 let isSignUpMode = false;
+
+function renderExistingSession() {
+  if (!sessionBanner || !sessionBannerText) return;
+  const active = sessionApi.getSession();
+  if (active && active.email) {
+    sessionBannerText.textContent = `Signed in as ${active.email} (${active.provider || "Email"})`;
+    sessionBanner.hidden = false;
+  } else {
+    sessionBanner.hidden = true;
+  }
+}
 
 function showFeedback(message, isSuccess = false) {
   formFeedback.textContent = message;
@@ -34,16 +73,20 @@ function setButtonsDisabled(disabled) {
   });
 }
 
-async function homePageExists() {
+async function resolveHomeUrl() {
   if (window.location.protocol !== "http:" && window.location.protocol !== "https:") {
-    return false;
+    return HOME_PAGE_URL;
   }
-  try {
-    const response = await fetch(HOME_PAGE_URL, { method: "HEAD" });
-    return response.ok;
-  } catch {
-    return false;
+  const candidates = [HOME_PAGE_URL, FALLBACK_HOME_URL];
+  for (const url of candidates) {
+    try {
+      const response = await fetch(url, { method: "HEAD" });
+      if (response.ok) return url;
+    } catch {
+      // Try next candidate URL.
+    }
   }
+  return null;
 }
 
 async function connectUser(emailOrLabel, provider = "Email") {
@@ -55,12 +98,16 @@ async function connectUser(emailOrLabel, provider = "Email") {
   sessionApi.setSession({
     email: emailOrLabel,
     provider,
+    mode: isSignUpMode ? "signup" : "signin",
     connectedAt: Date.now(),
   });
+  renderExistingSession();
 
-  const canAutoRedirect = await homePageExists();
-  if (canAutoRedirect) {
-    window.location.href = HOME_PAGE_URL;
+  const targetUrl = await resolveHomeUrl();
+  if (targetUrl) {
+    window.setTimeout(() => {
+      window.location.href = targetUrl;
+    }, 300);
     return;
   }
 
@@ -90,7 +137,7 @@ function updateModeCopy() {
     authTitle.textContent = "Welcome Back";
     authSubtitle.textContent = "Enter your Details";
     submitBtn.textContent = "Continue";
-    footerPrompt.textContent = "Don't have account?";
+    footerPrompt.textContent = "Don't have an account?";
     toggleModeBtn.textContent = "Sign up";
   }
   emailInput.focus();
@@ -138,3 +185,15 @@ socialButtons.forEach((button) => {
     connectUser(`${provider} Account`, provider);
   });
 });
+
+if (signOutBtn) {
+  signOutBtn.addEventListener("click", () => {
+    sessionApi.clearSession();
+    renderExistingSession();
+    clearFeedback();
+    submitBtn.textContent = "Continue";
+    showFeedback("Signed out of your local session.", true);
+  });
+}
+
+renderExistingSession();

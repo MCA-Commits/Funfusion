@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="../../shared/css/theme.css" />
+  <link rel="stylesheet" href="../shared/css/theme.css" />
   <link rel="stylesheet" href="login.css" />
 </head>
 <body>
@@ -30,10 +30,18 @@
       <div class="auth-panel">
         <div class="auth-container">
           <header class="auth-header">
-            <a href="index.html" class="brand-logo" aria-label="FunFusion Home">FunFusion</a>
+            <a href="../index.html" class="brand-logo" aria-label="FunFusion Home">FunFusion</a>
             <h1 class="auth-title" id="authTitle">Welcome Back</h1>
             <p class="auth-subtitle" id="authSubtitle">Enter your Details</p>
           </header>
+
+          <div class="session-banner" id="sessionBanner" hidden>
+            <p class="session-banner-text" id="sessionBannerText"></p>
+            <div class="session-banner-actions">
+              <a href="../index.html" class="session-link-primary">Go to Home</a>
+              <button type="button" class="session-link-clear" id="signOutBtn">Sign out</button>
+            </div>
+          </div>
 
           <form class="auth-form" id="authForm" novalidate>
             <div class="input-group">
@@ -108,16 +116,20 @@
             </button>
           </div>
 
+          <p class="demo-caption">Demo authentication saved locally in your browser.</p>
+
           <footer class="auth-footer">
-            <span id="footerPrompt">Don't have account?</span>
+            <span id="footerPrompt">Don't have an account?</span>
             <button type="button" class="signup-link" id="toggleModeBtn">Sign up</button>
           </footer>
+
+          <a href="../index.html" class="guest-link">← Back to FunFusion Home</a>
         </div>
       </div>
     </section>
   </main>
 
-  <script src="../../shared/js/session.js"></script>
+  <script src="../shared/js/session.js"></script>
   <script src="login.js"></script>
 </body>
 </html>

@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Movies &amp; TV — Blogs &amp; Reviews Module</title>
+    <title>FunFusion — Blogs &amp; Reviews</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./src/styles/blogs-reviews.css" />
     <style>
       html,
@@ -12,24 +18,66 @@
         padding: 0;
         background: #0b0e14;
         color: #f3f5f9;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         min-height: 100vh;
       }
     </style>
   </head>
   <body>
+    <div id="ff-navbar-root"></div>
     <div id="blogs-reviews-root"></div>
+    <div id="ff-footer-root"></div>
 
     <script src="./src/data/seedData.js"></script>
     <script src="./src/core/store.js"></script>
     <script src="./src/components/renderers.js"></script>
     <script src="./src/blogsReviewsModule.js"></script>
     <script>
-      window.BlogsReviewsModule.mount('#blogs-reviews-root', {
-        eyebrow: 'Entertainment Editorial & Community',
-        title: 'Movies & TV Blogs & Reviews',
-        subtitle:
-          'Standalone Blogs & Reviews module — filter by Movies or TV Shows, read essays, post comments, and publish spoiler-safe reviews.'
-      });
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var tabParam = params.get('tab');
+        var allowedTabs = { all: true, blogs: true, reviews: true, saved: true };
+        var defaultTab = allowedTabs[tabParam] ? tabParam : 'all';
+
+        window.BlogsReviewsModule.mount('#blogs-reviews-root', {
+          eyebrow: 'FunFusion Editorial & Community',
+          title: 'Movies & TV Blogs & Reviews',
+          subtitle:
+            'Filter by Movies or TV Shows, read cinema essays, post comments, and publish spoiler-safe reviews.',
+          defaultTab: defaultTab,
+          initialSearch: params.get('q') || '',
+          initialBlogId: params.get('blog') || null
+        });
+
+        // Load shared FunFusion navigation only when hosted under /blog-review/ (avoids 404s when running standalone server.js)
+        var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
+        if (inFunFusionHost) {
+          var themeLink = document.createElement('link');
+          themeLink.rel = 'stylesheet';
+          themeLink.href = '../shared/css/theme.css';
+          document.head.appendChild(themeLink);
+
+          var scripts = [
+            '../shared/js/session.js',
+            '../shared/js/watchlist.js',
+            '../shared/js/navbar.js'
+          ];
+          var idx = 0;
+          function loadNext() {
+            if (idx >= scripts.length) {
+              if (window.FunFusionNavbar) {
+                window.FunFusionNavbar.mount({ basePath: '..', activePage: 'blogs' });
+              }
+              return;
+            }
+            var s = document.createElement('script');
+            s.src = scripts[idx++];
+            s.onload = loadNext;
+            document.body.appendChild(s);
+          }
+          loadNext();
+        }
+      })();
     </script>
   </body>
 </html>

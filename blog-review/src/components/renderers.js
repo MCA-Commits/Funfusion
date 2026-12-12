@@ -15,7 +15,7 @@
   function formatDate(isoDate) {
     if (!isoDate) return '';
     var parts = String(isoDate).split('-');
-    if (parts.length !== 3) return escapeHtml(isoDate);
+    if (parts.length !== 3) return String(isoDate);
     var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var monthIdx = parseInt(parts[1], 10) - 1;
     var monthLabel = months[monthIdx] || parts[1];
@@ -130,6 +130,7 @@
           '</div>' +
           '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
           'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
+          'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '" ' +
           'aria-label="' + (isBookmarked ? 'Remove bookmark' : 'Bookmark article') + '">' +
             (isBookmarked ? '★ Saved' : '☆ Save') +
           '</button>' +
@@ -211,6 +212,7 @@
       barsHtml +=
         '<button type="button" class="br-dist-row' + (isActive ? ' br-dist-row--active' : '') + '" ' +
         'data-action="filter-rating" data-value="' + (isActive ? 'All' : String(star)) + '" ' +
+        'aria-pressed="' + (isActive ? 'true' : 'false') + '" ' +
         'title="Filter by ' + star + ' star reviews">' +
           '<span class="br-dist-label">' + star + '★</span>' +
           '<span class="br-dist-track"><span class="br-dist-fill" style="width:' + pct + '%"></span></span>' +
@@ -377,7 +379,8 @@
             '</div>' +
             '<div class="br-modal-header-actions">' +
               '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
-              'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '">' +
+              'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
+              'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '">' +
                 (isBookmarked ? '★ Saved' : '☆ Save') +
               '</button>' +
               '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +

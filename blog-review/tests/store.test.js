@@ -36,9 +36,9 @@ const createdReview = store.addReview({
   cons: ['Long runtime'],
   reviewerName: 'Tester',
   reviewerType: 'Audience',
-  containsSpoiler: false
+  containsSpoiler: true
 });
-assert(createdReview.id, 'Created review should have an ID');
+assert(createdReview && createdReview.id, 'Created review should have an ID');
 assert(store.getFilteredReviews().length === seedData.reviews.length + 1, 'Review count should increase');
 
 store.toggleHelpful(createdReview.id);
@@ -51,7 +51,12 @@ assert(
 store.toggleHelpful(createdReview.id);
 assert(store.isHelpfulVoted(createdReview.id) === false, 'Helpful vote should toggle off');
 
-// Test 4: Adding a blog, bookmarking, and commenting
+// Spoiler reveal state & deletion
+assert(store.isSpoilerRevealed(createdReview.id) === false, 'Spoiler should start hidden');
+store.revealSpoiler(createdReview.id);
+assert(store.isSpoilerRevealed(createdReview.id) === true, 'Spoiler should reveal on toggle');
+
+// Test 4: Adding a blog, bookmarking, commenting, and deleting
 const createdBlog = store.addBlog({
   title: 'Test Essay on Noir Lighting',
   category: 'Movies',
@@ -62,7 +67,7 @@ const createdBlog = store.addBlog({
   author: 'Unit Tester',
   readTime: '2 min read'
 });
-assert(createdBlog.content.length === 2, 'Should split paragraphs cleanly');
+assert(createdBlog && createdBlog.content.length === 2, 'Should split paragraphs cleanly');
 
 store.toggleBookmark(createdBlog.id);
 assert(store.isBookmarked(createdBlog.id) === true, 'Blog should be bookmarked');
@@ -70,11 +75,57 @@ assert(store.isBookmarked(createdBlog.id) === true, 'Blog should be bookmarked')
 const comment = store.addBlogComment(createdBlog.id, 'Reader', 'Great breakdown!');
 assert(comment && comment.text === 'Great breakdown!', 'Comment should be added');
 
-// Test 5: XSS escaping in renderers
+store.deleteBlog(createdBlog.id);
+assert(store.getBlogById(createdBlog.id) === null, 'Deleted blog should be removed');
+assert(store.isBookmarked(createdBlog.id) === false, 'Deleted blog bookmark should be cleaned up');
+
+store.deleteReview(createdReview.id);
+assert(store.getFilteredReviews().length === seedData.reviews.length, 'Deleted review should be removed');
+
+// Test 5: Validation guards & releaseYear clamping
+assert(store.addReview({ mediaTitle: '   ', headline: 'x', body: 'y' }) === null, 'Blank mediaTitle must be rejected');
+assert(store.addBlog({ title: '', excerpt: 'x', content: 'y' }) === null, 'Blank blog title must be rejected');
+const clampedReview = store.addReview({
+  mediaTitle: 'Metropolis',
+  mediaType: 'Movies',
+  releaseYear: 1800,
+  rating: 9,
+  headline: 'Classic',
+  body: 'Silent sci-fi pioneer.'
+});
+assert(clampedReview.releaseYear === 1900, 'Out-of-range releaseYear should clamp to 1900');
+assert(clampedReview.rating === 5, 'Out-of-range rating should clamp to 5');
+
+// Test 6: Search, rating filter, reviewer type filter & sorting
+store.setUi({ ratingFilter: '5', reviewerTypeFilter: 'Critic' });
+assert(
+  store.getFilteredReviews().every((r) => r.rating === 5 && r.reviewerType === 'Critic'),
+  'Rating and reviewer filters must combine cleanly'
+);
+store.setUi({ ratingFilter: 'All', reviewerTypeFilter: 'All', searchQuery: 'Dune' });
+assert(store.getFilteredBlogs().length >= 1, 'Search should match Dune blog');
+assert(store.getFilteredReviews().length >= 1, 'Search should match Dune review');
+store.setUi({ searchQuery: '' });
+
+// Test 7: Partial/corrupted localStorage normalization
+const originalWindow = global.window;
+global.window = {
+  localStorage: {
+    getItem: () => JSON.stringify({ blogs: [], reviews: [] }),
+    setItem: () => {}
+  }
+};
+const recoveredStore = createStore({ initialData: seedData, storageKey: 'corrupt_key' });
+const recoveredState = recoveredStore.getState();
+assert(Array.isArray(recoveredState.persisted.bookmarkedBlogIds), 'bookmarkedBlogIds must normalize to array');
+assert(Array.isArray(recoveredState.persisted.helpfulReviewIds), 'helpfulReviewIds must normalize to array');
+global.window = originalWindow;
+
+// Test 8: XSS escaping in renderers
 const escaped = renderers.escapeHtml('<script>alert("xss")</script>');
 assert(!escaped.includes('<script>'), 'escapeHtml must neutralize script tags');
 
-// Test 6: Reset restores defaults
+// Test 9: Reset restores defaults
 store.resetAll();
 assert(store.getFilteredBlogs().length === seedData.blogs.length, 'Reset should restore blog count');
 assert(store.getFilteredReviews().length === seedData.reviews.length, 'Reset should restore review count');

@@ -29,23 +29,92 @@
     var store = NS.createStore({
       storageKey: config.storageKey || 'entertainment_blogs_reviews_v1',
       defaultTab: config.defaultTab || 'all',
-      initialData: config.initialData || NS.seedData
+      initialData: config.initialData || NS.seedData,
+      initialSearch: config.initialSearch || '',
+      initialBlogId: config.initialBlogId || null
     });
 
+    if (config.initialBlogId && !store.getBlogById(config.initialBlogId)) {
+      store.setUi({ activeBlogId: null, activeModal: null });
+    }
+
     var r = NS.renderers;
+    var previousBodyOverflow = null;
+    var lastModalTrigger = null;
+
+    function syncBodyScrollLock(hasModal) {
+      if (hasModal && previousBodyOverflow === null) {
+        previousBodyOverflow = document.body.style.overflow || '';
+        document.body.style.overflow = 'hidden';
+      } else if (!hasModal && previousBodyOverflow !== null) {
+        document.body.style.overflow = previousBodyOverflow;
+        previousBodyOverflow = null;
+      }
+    }
+
+    function captureFocusDescriptor() {
+      var activeEl = document.activeElement;
+      if (!activeEl || !rootEl.contains(activeEl)) return null;
+      var role = activeEl.getAttribute('data-role');
+      if (role === 'search-input') {
+        return {
+          type: 'search',
+          selectionStart: activeEl.selectionStart,
+          selectionEnd: activeEl.selectionEnd
+        };
+      }
+      var action = activeEl.getAttribute('data-action');
+      if (!action) return null;
+      return {
+        type: 'action',
+        action: action,
+        id: activeEl.getAttribute('data-id'),
+        value: activeEl.getAttribute('data-value'),
+        tab: activeEl.getAttribute('data-tab')
+      };
+    }
+
+    function restoreFocusDescriptor(desc) {
+      if (!desc) return;
+      if (desc.type === 'search') {
+        var nextSearch = rootEl.querySelector('[data-role="search-input"]');
+        if (nextSearch) {
+          nextSearch.focus();
+          if (desc.selectionStart !== null && typeof nextSearch.setSelectionRange === 'function') {
+            nextSearch.setSelectionRange(desc.selectionStart, desc.selectionEnd);
+          }
+        }
+        return;
+      }
+      var candidates = rootEl.querySelectorAll('[data-action="' + desc.action + '"]');
+      for (var i = 0; i < candidates.length; i++) {
+        var el = candidates[i];
+        if (
+          (desc.id == null || el.getAttribute('data-id') === desc.id) &&
+          (desc.value == null || el.getAttribute('data-value') === desc.value) &&
+          (desc.tab == null || el.getAttribute('data-tab') === desc.tab)
+        ) {
+          el.focus();
+          return;
+        }
+      }
+    }
 
     function render(preserveSearchFocus) {
-      var activeEl = document.activeElement;
-      var wasSearchFocused =
-        preserveSearchFocus && activeEl && activeEl.getAttribute('data-role') === 'search-input';
-      var selectionStart = wasSearchFocused ? activeEl.selectionStart : null;
-      var selectionEnd = wasSearchFocused ? activeEl.selectionEnd : null;
+      var prevModal = rootEl.querySelector('.br-modal-scroll');
+      var prevScrollTop = prevModal ? prevModal.scrollTop : 0;
+      var focusDesc = preserveSearchFocus ? captureFocusDescriptor() : null;
+      var hadModalBefore = Boolean(rootEl.querySelector('.br-modal'));
 
       var state = store.getState();
       var ui = state.ui;
       var blogs = store.getFilteredBlogs();
       var reviews = store.getFilteredReviews();
-      var stats = store.getReviewStats();
+      var scopedReviews =
+        typeof store.getScopedReviewsForStats === 'function'
+          ? store.getScopedReviewsForStats()
+          : state.persisted.reviews;
+      var stats = store.getReviewStats(scopedReviews);
 
       var bodyHtml = '';
       if (ui.activeTab === 'all') {
@@ -74,14 +143,25 @@
           modalHtml +
         '</div>';
 
-      if (wasSearchFocused) {
-        var nextSearch = rootEl.querySelector('[data-role="search-input"]');
-        if (nextSearch) {
-          nextSearch.focus();
-          if (selectionStart !== null && typeof nextSearch.setSelectionRange === 'function') {
-            nextSearch.setSelectionRange(selectionStart, selectionEnd);
-          }
+      var hasModalNow = Boolean(ui.activeModal && modalHtml);
+      syncBodyScrollLock(hasModalNow);
+
+      if (hasModalNow) {
+        var nextModalScroll = rootEl.querySelector('.br-modal-scroll');
+        if (nextModalScroll && hadModalBefore && prevScrollTop) {
+          nextModalScroll.scrollTop = prevScrollTop;
         }
+        if (!hadModalBefore) {
+          var firstControl = rootEl.querySelector('.br-modal input, .br-modal textarea, .br-modal select, .br-modal .br-modal-close');
+          if (firstControl) firstControl.focus();
+        }
+      } else if (hadModalBefore && lastModalTrigger && document.contains(lastModalTrigger)) {
+        lastModalTrigger.focus();
+        lastModalTrigger = null;
+      }
+
+      if (focusDesc) {
+        restoreFocusDescriptor(focusDesc);
       }
     }
 
@@ -121,25 +201,28 @@
           break;
         case 'toggle-bookmark':
           store.toggleBookmark(id);
-          render(false);
+          render(true);
           break;
         case 'toggle-helpful':
           store.toggleHelpful(id);
-          render(false);
+          render(true);
           break;
         case 'reveal-spoiler':
           store.revealSpoiler(id);
           render(false);
           break;
         case 'read-blog':
+          lastModalTrigger = actionEl;
           store.setUi({ activeBlogId: id, activeModal: 'read-blog' });
           render(false);
           break;
         case 'open-write-review':
+          lastModalTrigger = actionEl;
           store.setUi({ activeModal: 'write-review' });
           render(false);
           break;
         case 'open-write-blog':
+          lastModalTrigger = actionEl;
           store.setUi({ activeModal: 'write-blog' });
           render(false);
           break;
@@ -206,6 +289,7 @@
           reviewerType: formData.get('reviewerType'),
           containsSpoiler: Boolean(formData.get('containsSpoiler'))
         });
+        if (!createdReview) return;
         store.setUi({ activeModal: null, activeTab: 'reviews' });
         render(false);
         if (typeof config.onReviewSubmit === 'function') {
@@ -225,6 +309,7 @@
           author: formData.get('author'),
           readTime: estimateReadTime(contentText)
         });
+        if (!createdBlog) return;
         store.setUi({ activeModal: null, activeTab: 'blogs' });
         render(false);
         if (typeof config.onBlogPublish === 'function') {
@@ -258,6 +343,7 @@
         render(false);
       },
       destroy: function () {
+        syncBodyScrollLock(false);
         rootEl.removeEventListener('click', handleClick);
         rootEl.removeEventListener('input', handleInput);
         rootEl.removeEventListener('change', handleChange);
