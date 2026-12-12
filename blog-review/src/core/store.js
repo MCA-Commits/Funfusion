@@ -383,6 +383,24 @@
         ui.activeBlogId = null;
         ui.activeModal = null;
         persist();
+      },
+      hydrate: function (nextPersisted) {
+        if (!nextPersisted || typeof nextPersisted !== 'object') return;
+        persisted = {
+          blogs: Array.isArray(nextPersisted.blogs) ? nextPersisted.blogs : persisted.blogs,
+          reviews: Array.isArray(nextPersisted.reviews) ? nextPersisted.reviews : persisted.reviews,
+          bookmarkedBlogIds: Array.isArray(nextPersisted.bookmarkedBlogIds)
+            ? nextPersisted.bookmarkedBlogIds
+            : [],
+          helpfulReviewIds: Array.isArray(nextPersisted.helpfulReviewIds)
+            ? nextPersisted.helpfulReviewIds
+            : []
+        };
+        if (ui.activeBlogId && !persisted.blogs.some(function (b) { return b.id === ui.activeBlogId; })) {
+          ui.activeBlogId = null;
+          ui.activeModal = null;
+        }
+        persist();
       }
     };
   }

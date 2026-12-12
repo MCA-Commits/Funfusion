@@ -57,18 +57,25 @@
         var allowedTabs = { all: true, blogs: true, reviews: true, saved: true };
         var defaultTab = allowedTabs[tabParam] ? tabParam : 'all';
 
-        window.BlogsReviewsModule.mount('#blogs-reviews-root', {
+        var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
+        var scopedStorageKey = 'entertainment_blogs_reviews_v1';
+        if (inFunFusionHost && window.FunFusionSession && typeof window.FunFusionSession.getScopedStorageKey === 'function') {
+          scopedStorageKey = window.FunFusionSession.getScopedStorageKey('entertainment_blogs_reviews_v1');
+        }
+
+        var moduleInstance = window.BlogsReviewsModule.mount('#blogs-reviews-root', {
           eyebrow: 'FunFusion Editorial & Community',
           title: 'Movies & TV Blogs & Reviews',
           subtitle:
             'Filter by Movies or TV Shows, read cinema essays, post comments, and publish spoiler-safe reviews.',
           defaultTab: defaultTab,
+          storageKey: scopedStorageKey,
+          apiBase: inFunFusionHost && (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? '/api/blogs-reviews' : '',
           initialSearch: params.get('q') || '',
           initialBlogId: params.get('blog') || null
         });
 
         // Load shared FunFusion navigation only when hosted under /blog-review/ (avoids 404s when running standalone server.js)
-        var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
         if (inFunFusionHost) {
           var themeLink = document.createElement('link');
           themeLink.rel = 'stylesheet';

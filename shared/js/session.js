@@ -139,6 +139,19 @@
     return active.name || deriveName(active.email, active.provider);
   }
 
+  function getUserStorageId(session) {
+    var active = session || getSession();
+    if (!active) return '';
+    var raw = active.id || active.email || '';
+    return String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+  }
+
+  function getScopedStorageKey(baseKey, session) {
+    var base = String(baseKey || '').trim();
+    var userId = getUserStorageId(session);
+    return userId ? base + '_' + userId : base;
+  }
+
   function sanitizeNextUrl(rawNext, fallbackUrl) {
     var fallback = fallbackUrl || '../home/index.html';
     if (!rawNext) return fallback;
@@ -319,6 +332,8 @@
     clearSession: clearSession,
     isAuthenticated: isAuthenticated,
     getDisplayName: getDisplayName,
+    getUserStorageId: getUserStorageId,
+    getScopedStorageKey: getScopedStorageKey,
     sanitizeNextUrl: sanitizeNextUrl,
     verifyServerSession: verifyServerSession,
     logoutAndRedirect: logoutAndRedirect,

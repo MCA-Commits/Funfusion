@@ -39,8 +39,43 @@
     }
 
     var r = NS.renderers;
+    var apiBase = typeof config.apiBase === 'string' ? config.apiBase.replace(/\/+$/, '') : '';
     var previousBodyOverflow = null;
     var lastModalTrigger = null;
+
+    function apiRequest(pathSuffix, method, payload) {
+      if (!apiBase || typeof fetch !== 'function') return Promise.resolve(null);
+      var opts = {
+        method: method || 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {}
+      };
+      if (payload !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(payload);
+      }
+      return fetch(apiBase + pathSuffix, opts)
+        .then(function (res) {
+          return res.json().catch(function () { return null; }).then(function (data) {
+            return res.ok ? data : null;
+          });
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
+    function syncFromServer() {
+      if (!apiBase) return Promise.resolve(null);
+      return apiRequest('', 'GET').then(function (res) {
+        if (res && res.ok && res.data && typeof store.hydrate === 'function') {
+          store.hydrate(res.data);
+          render(false);
+        }
+        return res;
+      });
+    }
 
     function syncBodyScrollLock(hasModal) {
       if (hasModal && previousBodyOverflow === null) {
@@ -202,10 +237,25 @@
         case 'toggle-bookmark':
           store.toggleBookmark(id);
           render(true);
+          if (apiBase) {
+            apiRequest('/blogs/' + encodeURIComponent(id) + '/bookmark', 'POST').then(function (res) {
+              if (res && res.ok && Array.isArray(res.bookmarkedBlogIds) && typeof store.hydrate === 'function') {
+                store.hydrate({ bookmarkedBlogIds: res.bookmarkedBlogIds });
+                render(true);
+              }
+            });
+          }
           break;
         case 'toggle-helpful':
           store.toggleHelpful(id);
           render(true);
+          if (apiBase) {
+            apiRequest('/reviews/' + encodeURIComponent(id) + '/helpful', 'POST').then(function (res) {
+              if (res && res.ok && Array.isArray(res.helpfulReviewIds)) {
+                syncFromServer();
+              }
+            });
+          }
           break;
         case 'reveal-spoiler':
           store.revealSpoiler(id);
@@ -239,14 +289,32 @@
         case 'delete-review':
           store.deleteReview(id);
           render(false);
+          if (apiBase) {
+            apiRequest('/reviews/' + encodeURIComponent(id), 'DELETE').then(function () {
+              syncFromServer();
+            });
+          }
           break;
         case 'delete-blog':
           store.deleteBlog(id);
           render(false);
+          if (apiBase) {
+            apiRequest('/blogs/' + encodeURIComponent(id), 'DELETE').then(function () {
+              syncFromServer();
+            });
+          }
           break;
         case 'reset-demo':
           store.resetAll();
           render(false);
+          if (apiBase) {
+            apiRequest('/reset', 'POST', {}).then(function (res) {
+              if (res && res.ok && res.data && typeof store.hydrate === 'function') {
+                store.hydrate(res.data);
+                render(false);
+              }
+            });
+          }
           break;
         default:
           break;
@@ -276,7 +344,7 @@
       var formData = new FormData(form);
 
       if (formType === 'submit-review') {
-        var createdReview = store.addReview({
+        var reviewPayload = {
           mediaTitle: formData.get('mediaTitle'),
           mediaType: formData.get('mediaType'),
           releaseYear: formData.get('releaseYear'),
@@ -288,16 +356,22 @@
           reviewerName: formData.get('reviewerName'),
           reviewerType: formData.get('reviewerType'),
           containsSpoiler: Boolean(formData.get('containsSpoiler'))
-        });
+        };
+        var createdReview = store.addReview(reviewPayload);
         if (!createdReview) return;
         store.setUi({ activeModal: null, activeTab: 'reviews' });
         render(false);
+        if (apiBase) {
+          apiRequest('/reviews', 'POST', reviewPayload).then(function () {
+            syncFromServer();
+          });
+        }
         if (typeof config.onReviewSubmit === 'function') {
           config.onReviewSubmit(createdReview);
         }
       } else if (formType === 'submit-blog') {
         var contentText = formData.get('content');
-        var createdBlog = store.addBlog({
+        var blogPayload = {
           title: formData.get('title'),
           category: formData.get('category'),
           subCategory: formData.get('subCategory'),
@@ -308,17 +382,33 @@
           tags: parseCsvList(formData.get('tags')),
           author: formData.get('author'),
           readTime: estimateReadTime(contentText)
-        });
+        };
+        var createdBlog = store.addBlog(blogPayload);
         if (!createdBlog) return;
         store.setUi({ activeModal: null, activeTab: 'blogs' });
         render(false);
+        if (apiBase) {
+          apiRequest('/blogs', 'POST', blogPayload).then(function () {
+            syncFromServer();
+          });
+        }
         if (typeof config.onBlogPublish === 'function') {
           config.onBlogPublish(createdBlog);
         }
       } else if (formType === 'add-comment') {
         var blogId = form.getAttribute('data-blog-id');
-        store.addBlogComment(blogId, formData.get('author'), formData.get('text'));
+        var commentAuthor = formData.get('author');
+        var commentText = formData.get('text');
+        var createdComment = store.addBlogComment(blogId, commentAuthor, commentText);
         render(false);
+        if (apiBase && createdComment) {
+          apiRequest('/blogs/' + encodeURIComponent(blogId) + '/comments', 'POST', {
+            author: commentAuthor,
+            text: commentText
+          }).then(function () {
+            syncFromServer();
+          });
+        }
       }
     }
 
@@ -336,9 +426,13 @@
     document.addEventListener('keydown', handleKeyDown);
 
     render(false);
+    if (apiBase) {
+      syncFromServer();
+    }
 
     return {
       store: store,
+      syncFromServer: syncFromServer,
       refresh: function () {
         render(false);
       },

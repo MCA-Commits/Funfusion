@@ -94,6 +94,23 @@ assert(watchlistApi.getCounts().totalUnique === 0, 'clearAll should empty saved 
 global.window.localStorage.setItem(watchlistApi.STORAGE_KEY, JSON.stringify({ watchlistIds: 'bad', favouriteIds: null }));
 assert(Array.isArray(watchlistApi.getState().watchlistIds), 'Corrupted watchlist should normalize arrays');
 
+// 3b. Client-side user-scoped localStorage isolation
+sessionApi.setSession({ id: 'usr_alpha', email: 'alpha@funfusion.tv' });
+watchlistApi.toggleWatchlist('dune-part-two');
+assert(watchlistApi.isInWatchlist('dune-part-two') === true, 'User Alpha should have dune-part-two in scoped watchlist');
+assert(watchlistApi.getActiveStorageKey().endsWith('_usr_alpha'), 'Watchlist key should be scoped to usr_alpha');
+
+sessionApi.setSession({ id: 'usr_beta', email: 'beta@funfusion.tv' });
+assert(watchlistApi.isInWatchlist('dune-part-two') === false, 'User Beta must NOT see User Alpha localStorage watchlist');
+assert(watchlistApi.getCounts().totalUnique === 0, 'User Beta should start with empty scoped watchlist');
+watchlistApi.toggleFavourite('andor-s2');
+
+sessionApi.setSession({ id: 'usr_alpha', email: 'alpha@funfusion.tv' });
+assert(watchlistApi.isInWatchlist('dune-part-two') === true, 'User Alpha watchlist must remain intact');
+assert(watchlistApi.isFavourite('andor-s2') === false, 'User Alpha must NOT see User Beta favourites');
+sessionApi.clearSession();
+watchlistApi.clearAll();
+
 // 4. Verify every HTML local asset/script/stylesheet reference resolves on disk
 const htmlEntries = [
   'index.html',
@@ -171,11 +188,15 @@ function extractCookiePair(setCookieHeader) {
 async function runServerAndAuthTests() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'funfusion-auth-test-'));
   const tmpAuthPath = path.join(tmpDir, 'auth-store.json');
+  const tmpDataPath = path.join(tmpDir, 'app-data.json');
   const testAuthService = createAuthService({
     storePath: tmpAuthPath,
     shortSessionTtlMs: 250 // Short TTL for expiration test
   });
-  const testServer = rootServer.createAppServer({ authService: testAuthService });
+  const testServer = rootServer.createAppServer({
+    authService: testAuthService,
+    dataStorePath: tmpDataPath
+  });
 
   try {
     // A. Unauthenticated routing tests
@@ -342,8 +363,128 @@ async function runServerAndAuthTests() {
       body: { email: 'alex@funfusion.tv', password: newPw }
     });
     assert(newPwLogin.status === 200, 'New password must succeed after reset');
+    const alexCookie = extractCookiePair(newPwLogin.headers['set-cookie']);
 
-    // I. Security & HTTP method checks
+    // I. Server-side Data Persistence & Multi-User Isolation (/api/watchlist & /api/blogs-reviews)
+    const unauthWatchlist = await dispatchRequest(testServer, '/api/watchlist');
+    assert(unauthWatchlist.status === 401, 'Unauthenticated /api/watchlist must return 401');
+
+    const unauthBlogs = await dispatchRequest(testServer, '/api/blogs-reviews');
+    assert(unauthBlogs.status === 401, 'Unauthenticated /api/blogs-reviews must return 401');
+
+    // User A (Alex) saves watchlist, publishes a blog, comments, bookmarks, publishes review, upvotes
+    const alexSaveWl = await dispatchRequest(testServer, '/api/watchlist', {
+      method: 'PUT',
+      cookie: alexCookie,
+      body: { watchlistIds: ['dune-part-two'], favouriteIds: ['severance-s2'], watchedIds: [] }
+    });
+    assert(alexSaveWl.status === 200, 'Alex should save watchlist on server');
+
+    const alexBlogRes = await dispatchRequest(testServer, '/api/blogs-reviews/blogs', {
+      method: 'POST',
+      cookie: alexCookie,
+      body: {
+        title: 'Alex Essay on Sci-Fi Audio',
+        category: 'Movies',
+        subCategory: 'Deep Dive',
+        excerpt: 'Why sound matters.',
+        content: 'First paragraph.\n\nSecond paragraph.',
+        tags: ['Sci-Fi', 'Audio'],
+        author: 'Alex Mercer'
+      }
+    });
+    assert(alexBlogRes.status === 201, 'Alex should publish blog to server');
+    const alexBlogId = JSON.parse(alexBlogRes.body).blog.id;
+
+    const alexCommentRes = await dispatchRequest(testServer, `/api/blogs-reviews/blogs/${alexBlogId}/comments`, {
+      method: 'POST',
+      cookie: alexCookie,
+      body: { author: 'Alex Mercer', text: 'Opening comment!' }
+    });
+    assert(alexCommentRes.status === 201, 'Alex should comment on blog');
+
+    const alexBookmarkRes = await dispatchRequest(testServer, `/api/blogs-reviews/blogs/${alexBlogId}/bookmark`, {
+      method: 'POST',
+      cookie: alexCookie
+    });
+    assert(alexBookmarkRes.status === 200 && JSON.parse(alexBookmarkRes.body).bookmarked === true, 'Alex should bookmark blog');
+
+    const alexReviewRes = await dispatchRequest(testServer, '/api/blogs-reviews/reviews', {
+      method: 'POST',
+      cookie: alexCookie,
+      body: {
+        mediaTitle: 'Dune: Part Two',
+        mediaType: 'Movies',
+        releaseYear: 2024,
+        rating: 5,
+        headline: 'Sound & scale perfection',
+        body: 'Theater benchmark.',
+        reviewerName: 'Alex Mercer'
+      }
+    });
+    assert(alexReviewRes.status === 201, 'Alex should publish review to server');
+    const alexReviewId = JSON.parse(alexReviewRes.body).review.id;
+
+    const alexHelpfulRes = await dispatchRequest(testServer, `/api/blogs-reviews/reviews/${alexReviewId}/helpful`, {
+      method: 'POST',
+      cookie: alexCookie
+    });
+    assert(alexHelpfulRes.status === 200 && JSON.parse(alexHelpfulRes.body).helpfulCount === 1, 'Alex helpful vote should increment');
+
+    // Register User B (Sam) on the same server
+    const samReg = await dispatchRequest(testServer, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        fullName: 'Sam Rivera',
+        email: 'sam@funfusion.tv',
+        password: secretPw,
+        confirmPassword: secretPw
+      }
+    });
+    assert(samReg.status === 201, 'Sam should register cleanly');
+    const samCookie = extractCookiePair(samReg.headers['set-cookie']);
+
+    // Verify Sam's watchlist is isolated (empty)
+    const samWlRes = await dispatchRequest(testServer, '/api/watchlist', { cookie: samCookie });
+    const samWl = JSON.parse(samWlRes.body).watchlist;
+    assert(samWl.watchlistIds.length === 0 && samWl.favouriteIds.length === 0, 'Sam watchlist must be empty and isolated from Alex');
+
+    // Verify Sam's blogs/reviews view isolates bookmarks, helpful votes, and ownership
+    const samBrRes = await dispatchRequest(testServer, '/api/blogs-reviews', { cookie: samCookie });
+    const samBr = JSON.parse(samBrRes.body).data;
+    assert(samBr.bookmarkedBlogIds.length === 0, 'Sam must have 0 bookmarks');
+    assert(samBr.helpfulReviewIds.length === 0, 'Sam must have 0 helpful votes');
+    const alexBlogSeenBySam = samBr.blogs.find((b) => b.id === alexBlogId);
+    assert(alexBlogSeenBySam && alexBlogSeenBySam.comments.length === 1, 'Sam should see community blog & comment');
+    assert(alexBlogSeenBySam.isUserCreated === false, 'Sam must not own Alex blog');
+
+    // Sam cannot delete Alex's blog or review
+    const samDeleteAlexBlog = await dispatchRequest(testServer, `/api/blogs-reviews/blogs/${alexBlogId}`, {
+      method: 'DELETE',
+      cookie: samCookie
+    });
+    assert(samDeleteAlexBlog.status === 403, 'Sam must be forbidden from deleting Alex blog');
+
+    const samDeleteAlexReview = await dispatchRequest(testServer, `/api/blogs-reviews/reviews/${alexReviewId}`, {
+      method: 'DELETE',
+      cookie: samCookie
+    });
+    assert(samDeleteAlexReview.status === 403, 'Sam must be forbidden from deleting Alex review');
+
+    // Verify Alex's data persists across sessions/devices
+    const alexWlCheck = await dispatchRequest(testServer, '/api/watchlist', { cookie: alexCookie });
+    const alexWlData = JSON.parse(alexWlCheck.body).watchlist;
+    assert(alexWlData.watchlistIds.includes('dune-part-two') && alexWlData.favouriteIds.includes('severance-s2'), 'Alex watchlist must persist on server');
+
+    const alexBrCheck = await dispatchRequest(testServer, '/api/blogs-reviews', { cookie: alexCookie });
+    const alexBrData = JSON.parse(alexBrCheck.body).data;
+    assert(alexBrData.bookmarkedBlogIds.includes(alexBlogId), 'Alex bookmark must persist on server');
+    assert(alexBrData.helpfulReviewIds.includes(alexReviewId), 'Alex helpful vote must persist on server');
+    assert(alexBrData.blogs.find((b) => b.id === alexBlogId).isUserCreated === true, 'Alex owns Alex blog');
+
+    // J. Security & HTTP method checks
+    const blockedDataFile = await dispatchRequest(testServer, '/data/app-data.json');
+    assert(blockedDataFile.status === 403, 'Data files must be blocked from static serving');
     const headLogin = await dispatchRequest(testServer, '/login/index.html', 'HEAD');
     assert(headLogin.status === 200 && headLogin.body === '', 'HEAD /login/index.html must return 200 with empty body');
 

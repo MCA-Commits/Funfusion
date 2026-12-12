@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { createAuthService } = require('./server/authService.js');
+const { createDataService } = require('./server/dataService.js');
 
 const PORT = Number(process.env.PORT) || 4173;
 const ROOT_DIR = __dirname;
@@ -183,6 +184,129 @@ function readJsonBody(req) {
 function createAppServer(options) {
   const opts = options || {};
   const authService = opts.authService || createAuthService({ storePath: opts.authStorePath });
+  const dataService = opts.dataService || createDataService({ storePath: opts.dataStorePath });
+
+  function requireAuthenticatedUser(req, res) {
+    const token = extractSessionToken(req);
+    const check = authService.validateSession(token);
+    if (!check.valid || !check.user) {
+      const headers = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
+      sendJson(res, 401, { ok: false, authenticated: false, expired: Boolean(check.expired), error: 'Authentication required.' }, headers);
+      return null;
+    }
+    return check.user;
+  }
+
+  async function parseJsonOrRespond(req, res) {
+    try {
+      return await readJsonBody(req);
+    } catch (err) {
+      if (err && err.message === 'PAYLOAD_TOO_LARGE') {
+        sendJson(res, 413, { ok: false, error: 'Request payload is too large.' });
+      } else {
+        sendJson(res, 400, { ok: false, error: 'Invalid JSON request body.' });
+      }
+      return null;
+    }
+  }
+
+  async function handleWatchlistApi(req, res, pathname) {
+    if (pathname !== '/api/watchlist') {
+      sendJson(res, 404, { ok: false, error: 'Watchlist endpoint not found.' });
+      return;
+    }
+
+    const user = requireAuthenticatedUser(req, res);
+    if (!user) return;
+
+    if (req.method === 'GET') {
+      const watchlist = dataService.getWatchlist(user.id);
+      sendJson(res, 200, { ok: true, watchlist });
+      return;
+    }
+
+    if (req.method === 'PUT' || req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
+      const watchlist = dataService.setWatchlist(user.id, body);
+      sendJson(res, 200, { ok: true, watchlist });
+      return;
+    }
+
+    sendJson(res, 405, { ok: false, error: 'Method Not Allowed' }, { Allow: 'GET, PUT, POST' });
+  }
+
+  async function handleBlogsReviewsApi(req, res, pathname) {
+    const user = requireAuthenticatedUser(req, res);
+    if (!user) return;
+
+    if (pathname === '/api/blogs-reviews' && req.method === 'GET') {
+      const data = dataService.getBlogsReviewsState(user.id);
+      sendJson(res, 200, { ok: true, data });
+      return;
+    }
+
+    if (pathname === '/api/blogs-reviews/reset' && req.method === 'POST') {
+      const data = dataService.resetUserDemoState(user.id);
+      sendJson(res, 200, { ok: true, data });
+      return;
+    }
+
+    if (pathname === '/api/blogs-reviews/blogs' && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
+      const result = dataService.addBlog(user, body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const blogCommentMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)\/comments$/);
+    if (blogCommentMatch && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
+      const result = dataService.addBlogComment(user, blogCommentMatch[1], body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const blogBookmarkMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)\/bookmark$/);
+    if (blogBookmarkMatch && req.method === 'POST') {
+      const result = dataService.toggleBookmark(user.id, blogBookmarkMatch[1]);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const blogItemMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)$/);
+    if (blogItemMatch && req.method === 'DELETE') {
+      const result = dataService.deleteBlog(user.id, blogItemMatch[1]);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    if (pathname === '/api/blogs-reviews/reviews' && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
+      const result = dataService.addReview(user, body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const reviewHelpfulMatch = pathname.match(/^\/api\/blogs-reviews\/reviews\/([^/]+)\/helpful$/);
+    if (reviewHelpfulMatch && req.method === 'POST') {
+      const result = dataService.toggleHelpful(user.id, reviewHelpfulMatch[1]);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const reviewItemMatch = pathname.match(/^\/api\/blogs-reviews\/reviews\/([^/]+)$/);
+    if (reviewItemMatch && req.method === 'DELETE') {
+      const result = dataService.deleteReview(user.id, reviewItemMatch[1]);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Blogs & Reviews endpoint not found.' });
+  }
 
   async function handleAuthApi(req, res, pathname) {
     const token = extractSessionToken(req);
@@ -317,6 +441,20 @@ function createAppServer(options) {
       return;
     }
 
+    if (rawPath === '/api/watchlist' || rawPath.startsWith('/api/watchlist/')) {
+      handleWatchlistApi(req, res, rawPath).catch(() => {
+        sendJson(res, 500, { ok: false, error: 'Internal server error.' });
+      });
+      return;
+    }
+
+    if (rawPath === '/api/blogs-reviews' || rawPath.startsWith('/api/blogs-reviews/')) {
+      handleBlogsReviewsApi(req, res, rawPath).catch(() => {
+        sendJson(res, 500, { ok: false, error: 'Internal server error.' });
+      });
+      return;
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
       return;
@@ -406,6 +544,7 @@ function createAppServer(options) {
   const server = http.createServer(handleRequest);
   server.handleRequest = handleRequest;
   server.authService = authService;
+  server.dataService = dataService;
   return server;
 }
 

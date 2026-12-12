@@ -18,6 +18,29 @@
     return null;
   }
 
+  function isHttpOrigin() {
+    try {
+      var loc = global.location || (global.window && global.window.location);
+      return Boolean(loc && (loc.protocol === 'http:' || loc.protocol === 'https:'));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function getSessionApi() {
+    if (global && global.FunFusionSession) return global.FunFusionSession;
+    if (typeof globalThis !== 'undefined' && globalThis.FunFusionSession) return globalThis.FunFusionSession;
+    return null;
+  }
+
+  function getActiveStorageKey() {
+    var sessionApi = getSessionApi();
+    if (sessionApi && typeof sessionApi.getScopedStorageKey === 'function') {
+      return sessionApi.getScopedStorageKey(STORAGE_KEY);
+    }
+    return STORAGE_KEY;
+  }
+
   function uniqueStrings(list) {
     if (!Array.isArray(list)) return [];
     var seen = {};
@@ -32,24 +55,25 @@
     return result;
   }
 
+  function normalizeState(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      return { watchlistIds: [], favouriteIds: [], watchedIds: [] };
+    }
+    return {
+      watchlistIds: uniqueStrings(parsed.watchlistIds),
+      favouriteIds: uniqueStrings(parsed.favouriteIds),
+      watchedIds: uniqueStrings(parsed.watchedIds)
+    };
+  }
+
   function readState() {
     var storage = getStorage();
-    var defaults = {
-      watchlistIds: [],
-      favouriteIds: [],
-      watchedIds: []
-    };
+    var defaults = normalizeState(null);
     if (!storage) return defaults;
     try {
-      var raw = storage.getItem(STORAGE_KEY);
+      var raw = storage.getItem(getActiveStorageKey());
       if (!raw) return defaults;
-      var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return defaults;
-      return {
-        watchlistIds: uniqueStrings(parsed.watchlistIds),
-        favouriteIds: uniqueStrings(parsed.favouriteIds),
-        watchedIds: uniqueStrings(parsed.watchedIds)
-      };
+      return normalizeState(JSON.parse(raw));
     } catch (_) {
       return defaults;
     }
@@ -67,22 +91,73 @@
     }
   }
 
-  function writeState(nextState) {
-    var normalized = {
-      watchlistIds: uniqueStrings(nextState.watchlistIds),
-      favouriteIds: uniqueStrings(nextState.favouriteIds),
-      watchedIds: uniqueStrings(nextState.watchedIds)
-    };
+  function pushToServer(normalized) {
+    var sessionApi = getSessionApi();
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') return Promise.resolve(null);
+    if (sessionApi && !sessionApi.isAuthenticated()) return Promise.resolve(null);
+
+    return global
+      .fetch('/api/watchlist', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(normalized)
+      })
+      .then(function (res) {
+        return res.ok ? res.json() : null;
+      })
+      .catch(function () {
+        return null;
+      });
+  }
+
+  function saveLocalOnly(nextState) {
+    var normalized = normalizeState(nextState);
     var storage = getStorage();
     if (storage) {
       try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+        storage.setItem(getActiveStorageKey(), JSON.stringify(normalized));
       } catch (_) {
         // Ignore storage errors gracefully.
       }
     }
     emitChange(normalized);
     return normalized;
+  }
+
+  function writeState(nextState) {
+    var normalized = saveLocalOnly(nextState);
+    pushToServer(normalized);
+    return normalized;
+  }
+
+  function syncFromServer() {
+    var sessionApi = getSessionApi();
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') {
+      return Promise.resolve(readState());
+    }
+    if (sessionApi && !sessionApi.isAuthenticated()) {
+      return Promise.resolve(readState());
+    }
+    return global
+      .fetch('/api/watchlist', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store'
+      })
+      .then(function (res) {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then(function (data) {
+        if (data && data.ok && data.watchlist) {
+          return saveLocalOnly(data.watchlist);
+        }
+        return readState();
+      })
+      .catch(function () {
+        return readState();
+      });
   }
 
   function toggleInList(key, itemId) {
@@ -117,9 +192,26 @@
     };
   }
 
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('funfusion:session-change', function (event) {
+      var session = event && event.detail ? event.detail.session : null;
+      if (session) {
+        syncFromServer();
+      } else {
+        emitChange(readState());
+      }
+    });
+  }
+
+  if (isHttpOrigin()) {
+    syncFromServer();
+  }
+
   var api = {
     STORAGE_KEY: STORAGE_KEY,
+    getActiveStorageKey: getActiveStorageKey,
     getState: readState,
+    syncFromServer: syncFromServer,
     isInWatchlist: function (id) {
       return readState().watchlistIds.indexOf(id) !== -1;
     },

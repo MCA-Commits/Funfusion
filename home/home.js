@@ -38,12 +38,19 @@
   var modalRootEl = document.getElementById('detailModalRoot');
   var lastTriggerEl = null;
 
+  function getScopedBlogsStorageKey() {
+    if (sessionApi && typeof sessionApi.getScopedStorageKey === 'function') {
+      return sessionApi.getScopedStorageKey('entertainment_blogs_reviews_v1');
+    }
+    return 'entertainment_blogs_reviews_v1';
+  }
+
   function loadBlogsAndReviewsData() {
     var fallback = window.BlogsReviewsNS && window.BlogsReviewsNS.seedData
       ? window.BlogsReviewsNS.seedData
       : { blogs: [], reviews: [] };
     try {
-      var raw = window.localStorage.getItem('entertainment_blogs_reviews_v1');
+      var raw = window.localStorage.getItem(getScopedBlogsStorageKey());
       if (!raw) return fallback;
       var parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.blogs) && Array.isArray(parsed.reviews)) {
@@ -53,6 +60,41 @@
       // Fallback cleanly to seed data.
     }
     return fallback;
+  }
+
+  function syncBlogsAndReviewsFromServer() {
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+      return;
+    }
+    if (sessionApi && !sessionApi.isAuthenticated()) {
+      return;
+    }
+    if (typeof window.fetch !== 'function') return;
+
+    window
+      .fetch('/api/blogs-reviews', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store'
+      })
+      .then(function (res) {
+        return res.ok ? res.json() : null;
+      })
+      .then(function (payload) {
+        if (payload && payload.ok && payload.data) {
+          try {
+            window.localStorage.setItem(getScopedBlogsStorageKey(), JSON.stringify(payload.data));
+          } catch (_) {
+            // Ignore quota errors.
+          }
+          renderGreetingAndMetrics();
+          renderModuleHighlights();
+          renderEditorialSpotlight();
+        }
+      })
+      .catch(function () {
+        // Ignore transient offline errors.
+      });
   }
 
   function renderGreetingAndMetrics() {
@@ -535,6 +577,8 @@
   window.addEventListener('funfusion:session-change', function () {
     renderGreetingAndMetrics();
     renderModuleHighlights();
+    renderEditorialSpotlight();
+    syncBlogsAndReviewsFromServer();
   });
 
   window.addEventListener('funfusion:watchlist-change', function () {
@@ -567,5 +611,6 @@
   }
 
   renderAll(false);
+  syncBlogsAndReviewsFromServer();
   setupScrollReveal();
 })();
