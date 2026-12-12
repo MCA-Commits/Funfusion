@@ -121,9 +121,20 @@ assert(Array.isArray(recoveredState.persisted.bookmarkedBlogIds), 'bookmarkedBlo
 assert(Array.isArray(recoveredState.persisted.helpfulReviewIds), 'helpfulReviewIds must normalize to array');
 global.window = originalWindow;
 
-// Test 8: XSS escaping in renderers
+// Test 8: XSS escaping & prefilled review modal in renderers
 const escaped = renderers.escapeHtml('<script>alert("xss")</script>');
 assert(!escaped.includes('<script>'), 'escapeHtml must neutralize script tags');
+
+const prefilledModal = renderers.renderWriteReviewModal({
+  mediaTitle: 'Severance (Season 2)',
+  mediaType: 'TV Shows',
+  releaseYear: 2025,
+  reviewerName: 'Alex'
+});
+assert(prefilledModal.includes('value="Severance (Season 2)"'), 'Should prefill mediaTitle');
+assert(prefilledModal.includes('value="TV Shows" selected'), 'Should preselect mediaType');
+assert(prefilledModal.includes('value="2025"'), 'Should prefill releaseYear');
+assert(prefilledModal.includes('value="Alex"'), 'Should prefill reviewerName');
 
 // Test 9: Reset restores defaults
 store.resetAll();

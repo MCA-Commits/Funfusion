@@ -27,6 +27,7 @@ global.CustomEvent = function CustomEvent(name, detail) {
 const sessionApi = require('../shared/js/session.js');
 const catalogApi = require('../shared/js/catalog.js');
 const watchlistApi = require('../shared/js/watchlist.js');
+const uiApi = require('../shared/js/toast.js');
 const { createAuthService } = require('../server/authService.js');
 const rootServer = require('../server.js');
 const blogReviewServer = require('../blog-review/server.js');
@@ -108,6 +109,9 @@ watchlistApi.toggleFavourite('andor-s2');
 sessionApi.setSession({ id: 'usr_alpha', email: 'alpha@funfusion.tv' });
 assert(watchlistApi.isInWatchlist('dune-part-two') === true, 'User Alpha watchlist must remain intact');
 assert(watchlistApi.isFavourite('andor-s2') === false, 'User Alpha must NOT see User Beta favourites');
+watchlistApi.replaceState({ watchlistIds: ['sinners'], favouriteIds: ['black-ledger'], watchedIds: [] });
+assert(watchlistApi.isInWatchlist('sinners') === true && watchlistApi.isFavourite('black-ledger') === true, 'replaceState should restore imported/undo snapshot');
+assert(typeof uiApi.showToast === 'function' && typeof uiApi.trapFocus === 'function', 'FunFusionUI helpers should be exported');
 sessionApi.clearSession();
 watchlistApi.clearAll();
 

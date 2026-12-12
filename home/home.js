@@ -5,6 +5,7 @@
   var watchlistApi = window.FunFusionWatchlist;
   var sessionApi = window.FunFusionSession;
   var navbarApi = window.FunFusionNavbar;
+  var uiApi = window.FunFusionUI;
 
   if (navbarApi) {
     navbarApi.mount({ basePath: '..', activePage: 'home' });
@@ -19,14 +20,22 @@
     .map(function (id) { return catalogApi.getById(id); })
     .filter(Boolean);
 
+  var prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   var state = {
     spotlightIndex: 0,
+    spotlightPaused: prefersReducedMotion,
+    spotlightHoverOrFocus: false,
     typeFilter: 'All',
     genreFilter: 'All',
     searchQuery: '',
     sortBy: 'featured',
     activeDetailId: null
   };
+
+  var spotlightTimer = null;
 
   var heroGreetingEl = document.getElementById('heroGreeting');
   var heroMetricsEl = document.getElementById('heroMetrics');
@@ -171,7 +180,13 @@
         '</div>' +
         '<div class="hf-spotlight-dots">' +
           '<div class="hf-dots-group" role="tablist" aria-label="Featured spotlight switcher">' + dotsHtml + '</div>' +
-          '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="next-spotlight">Next Pick →</button>' +
+          '<div class="hf-spotlight-controls">' +
+            '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="toggle-spotlight-autoplay" aria-pressed="' + (state.spotlightPaused ? 'true' : 'false') + '" title="' + (state.spotlightPaused ? 'Resume auto-rotation' : 'Pause auto-rotation') + '">' +
+              (state.spotlightPaused ? '▶ Play' : '⏸ Pause') +
+            '</button>' +
+            '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="prev-spotlight" aria-label="Previous spotlight pick">←</button>' +
+            '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="next-spotlight" aria-label="Next spotlight pick">Next →</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
   }
@@ -407,6 +422,9 @@
     if (!state.activeDetailId) {
       modalRootEl.innerHTML = '';
       document.body.style.overflow = '';
+      if (uiApi && typeof uiApi.setBackgroundInert === 'function') {
+        uiApi.setBackgroundInert(['#ff-navbar-root', '.hf-main', '#ff-footer-root'], false);
+      }
       if (lastTriggerEl && document.contains(lastTriggerEl)) {
         lastTriggerEl.focus();
         lastTriggerEl = null;
@@ -421,6 +439,13 @@
     var isFav = watchlistApi.isFavourite(item.id);
     var isWatched = watchlistApi.isWatched(item.id);
     var reviewsHref = '../blog-review/index.html?q=' + encodeURIComponent(item.reviewQuery || item.title);
+    var writeReviewHref =
+      '../blog-review/index.html?writeReview=1&title=' +
+      encodeURIComponent(item.title) +
+      '&type=' +
+      encodeURIComponent(item.type) +
+      '&year=' +
+      encodeURIComponent(item.year);
     var essayHref = item.blogId
       ? '../blog-review/index.html?blog=' + encodeURIComponent(item.blogId)
       : '../blog-review/index.html';
@@ -462,6 +487,7 @@
               '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm' + (isWatched ? ' is-active' : '') + '" data-hf-action="toggle-watched" data-id="' + escapeHtml(item.id) + '">' +
                 (isWatched ? '✓ Watched' : 'Mark Watched') +
               '</button>' +
+              '<a href="' + escapeHtml(writeReviewHref) + '" class="hf-btn hf-btn--secondary hf-btn--sm">✍ Write Review</a>' +
               '<a href="' + escapeHtml(reviewsHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Read Reviews →</a>' +
               (item.blogId ? '<a href="' + escapeHtml(essayHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Related Essay →</a>' : '') +
             '</div>' +
@@ -470,6 +496,9 @@
       '</div>';
 
     document.body.style.overflow = 'hidden';
+    if (uiApi && typeof uiApi.setBackgroundInert === 'function') {
+      uiApi.setBackgroundInert(['#ff-navbar-root', '.hf-main', '#ff-footer-root'], true);
+    }
     var closeBtn = modalRootEl.querySelector('.hf-modal-close');
     if (closeBtn) closeBtn.focus();
   }
@@ -494,10 +523,22 @@
       case 'select-spotlight':
         state.spotlightIndex = Number(el.getAttribute('data-index')) || 0;
         renderSpotlight();
+        resetSpotlightAutoplay();
+        break;
+      case 'prev-spotlight':
+        state.spotlightIndex = (state.spotlightIndex - 1 + spotlightItems.length) % spotlightItems.length;
+        renderSpotlight();
+        resetSpotlightAutoplay();
         break;
       case 'next-spotlight':
         state.spotlightIndex = (state.spotlightIndex + 1) % spotlightItems.length;
         renderSpotlight();
+        resetSpotlightAutoplay();
+        break;
+      case 'toggle-spotlight-autoplay':
+        state.spotlightPaused = !state.spotlightPaused;
+        renderSpotlight();
+        resetSpotlightAutoplay();
         break;
       case 'filter-type':
         state.typeFilter = el.getAttribute('data-value') || 'All';
@@ -516,18 +557,51 @@
         renderCatalogToolbar(false);
         renderCatalogGrid();
         break;
-      case 'toggle-watchlist':
-        watchlistApi.toggleWatchlist(id);
+      case 'toggle-watchlist': {
+        var wlItem = catalogApi.getById(id);
+        var addedWl = watchlistApi.toggleWatchlist(id);
         renderAll(false);
+        if (uiApi && typeof uiApi.showToast === 'function' && wlItem) {
+          uiApi.showToast({
+            message: (addedWl ? 'Added "' : 'Removed "') + wlItem.title + (addedWl ? '" to Watchlist' : '" from Watchlist'),
+            onUndo: function () {
+              watchlistApi.toggleWatchlist(id);
+              renderAll(false);
+            }
+          });
+        }
         break;
-      case 'toggle-favourite':
-        watchlistApi.toggleFavourite(id);
+      }
+      case 'toggle-favourite': {
+        var favItem = catalogApi.getById(id);
+        var addedFav = watchlistApi.toggleFavourite(id);
         renderAll(false);
+        if (uiApi && typeof uiApi.showToast === 'function' && favItem) {
+          uiApi.showToast({
+            message: (addedFav ? 'Added "' : 'Removed "') + favItem.title + (addedFav ? '" to Favourites' : '" from Favourites'),
+            onUndo: function () {
+              watchlistApi.toggleFavourite(id);
+              renderAll(false);
+            }
+          });
+        }
         break;
-      case 'toggle-watched':
-        watchlistApi.toggleWatched(id);
+      }
+      case 'toggle-watched': {
+        var watchedItem = catalogApi.getById(id);
+        var markedWatched = watchlistApi.toggleWatched(id);
         renderAll(false);
+        if (uiApi && typeof uiApi.showToast === 'function' && watchedItem) {
+          uiApi.showToast({
+            message: (markedWatched ? 'Marked "' : 'Unmarked "') + watchedItem.title + (markedWatched ? '" as Watched' : '" from Watched'),
+            onUndo: function () {
+              watchlistApi.toggleWatched(id);
+              renderAll(false);
+            }
+          });
+        }
         break;
+      }
       case 'open-detail':
         lastTriggerEl = el;
         state.activeDetailId = id;
@@ -568,11 +642,85 @@
   });
 
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && state.activeDetailId) {
+    if (!state.activeDetailId) return;
+    if (event.key === 'Escape') {
       state.activeDetailId = null;
       renderDetailModal();
+      return;
+    }
+    if (event.key === 'Tab' && uiApi && typeof uiApi.trapFocus === 'function' && modalRootEl) {
+      var dialog = modalRootEl.querySelector('.hf-modal');
+      if (dialog) uiApi.trapFocus(event, dialog);
     }
   });
+
+  function resetSpotlightAutoplay() {
+    if (spotlightTimer) {
+      window.clearInterval(spotlightTimer);
+      spotlightTimer = null;
+    }
+    if (state.spotlightPaused || state.spotlightHoverOrFocus || document.hidden || spotlightItems.length < 2) {
+      return;
+    }
+    spotlightTimer = window.setInterval(function () {
+      state.spotlightIndex = (state.spotlightIndex + 1) % spotlightItems.length;
+      renderSpotlight();
+    }, 6000);
+  }
+
+  function setupSpotlightGestures() {
+    if (!spotlightEl) return;
+    var touchStartX = null;
+    var touchStartY = null;
+
+    spotlightEl.addEventListener('touchstart', function (event) {
+      if (!event.touches || event.touches.length !== 1) return;
+      touchStartX = event.touches[0].clientX;
+      touchStartY = event.touches[0].clientY;
+    }, { passive: true });
+
+    spotlightEl.addEventListener('touchend', function (event) {
+      if (touchStartX === null || !event.changedTouches || !event.changedTouches.length) return;
+      var dx = event.changedTouches[0].clientX - touchStartX;
+      var dy = event.changedTouches[0].clientY - touchStartY;
+      touchStartX = null;
+      touchStartY = null;
+
+      if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0) {
+          state.spotlightIndex = (state.spotlightIndex + 1) % spotlightItems.length;
+        } else {
+          state.spotlightIndex = (state.spotlightIndex - 1 + spotlightItems.length) % spotlightItems.length;
+        }
+        renderSpotlight();
+        resetSpotlightAutoplay();
+      }
+    }, { passive: true });
+
+    spotlightEl.addEventListener('mouseenter', function () {
+      state.spotlightHoverOrFocus = true;
+      resetSpotlightAutoplay();
+    });
+
+    spotlightEl.addEventListener('mouseleave', function () {
+      state.spotlightHoverOrFocus = false;
+      resetSpotlightAutoplay();
+    });
+
+    spotlightEl.addEventListener('focusin', function () {
+      state.spotlightHoverOrFocus = true;
+      resetSpotlightAutoplay();
+    });
+
+    spotlightEl.addEventListener('focusout', function (event) {
+      if (!spotlightEl.contains(event.relatedTarget)) {
+        state.spotlightHoverOrFocus = false;
+        resetSpotlightAutoplay();
+      }
+    });
+
+    document.addEventListener('visibilitychange', resetSpotlightAutoplay);
+  }
 
   window.addEventListener('funfusion:session-change', function () {
     renderGreetingAndMetrics();
@@ -612,5 +760,7 @@
 
   renderAll(false);
   syncBlogsAndReviewsFromServer();
+  setupSpotlightGestures();
+  resetSpotlightAutoplay();
   setupScrollReveal();
 })();

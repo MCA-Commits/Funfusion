@@ -422,8 +422,15 @@
     );
   }
 
-  function renderWriteReviewModal() {
+  function renderWriteReviewModal(prefill) {
+    var draft = prefill || {};
     var currentYear = new Date().getFullYear();
+    var mediaTitle = draft.mediaTitle ? String(draft.mediaTitle) : '';
+    var mediaType = draft.mediaType === 'TV Shows' ? 'TV Shows' : 'Movies';
+    var rawYear = Number(draft.releaseYear);
+    var releaseYear = rawYear >= 1900 && rawYear <= 2035 ? Math.round(rawYear) : currentYear;
+    var reviewerName = draft.reviewerName ? String(draft.reviewerName) : '';
+
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
@@ -435,18 +442,18 @@
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Movie or TV Show Title *</span>' +
-                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" required maxlength="100" />' +
+                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" value="' + escapeHtml(mediaTitle) + '" required maxlength="100" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Category *</span>' +
                 '<select name="mediaType" class="br-select">' +
-                  '<option value="Movies">Movies</option>' +
-                  '<option value="TV Shows">TV Shows</option>' +
+                  '<option value="Movies"' + (mediaType === 'Movies' ? ' selected' : '') + '>Movies</option>' +
+                  '<option value="TV Shows"' + (mediaType === 'TV Shows' ? ' selected' : '') + '>TV Shows</option>' +
                 '</select>' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Release Year</span>' +
-                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + currentYear + '" />' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(releaseYear) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Rating (1–5 Stars) *</span>' +
@@ -478,7 +485,7 @@
               '</label>' +
               '<label class="br-field">' +
                 '<span>Your Name *</span>' +
-                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" required maxlength="50" />' +
+                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" value="' + escapeHtml(reviewerName) + '" required maxlength="50" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Reviewer Role</span>' +

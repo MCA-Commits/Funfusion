@@ -4,6 +4,7 @@
   var catalogApi = window.FunFusionCatalog;
   var watchlistApi = window.FunFusionWatchlist;
   var navbarApi = window.FunFusionNavbar;
+  var uiApi = window.FunFusionUI;
   var rootEl = document.getElementById('watchlistRoot');
 
   if (navbarApi) {
@@ -16,6 +17,7 @@
   var state = {
     tab: 'all', // 'all' | 'watchlist' | 'favourites' | 'watched'
     typeFilter: 'All', // 'All' | 'Movies' | 'TV Shows'
+    sortBy: 'default', // 'default' | 'rated' | 'newest' | 'title'
     search: '',
     confirmClear: false
   };
@@ -37,6 +39,25 @@
         }
       });
     return all;
+  }
+
+  function sortItems(items) {
+    if (state.sortBy === 'rated') {
+      return items.slice().sort(function (a, b) {
+        return b.rating - a.rating || b.year - a.year;
+      });
+    }
+    if (state.sortBy === 'newest') {
+      return items.slice().sort(function (a, b) {
+        return b.year - a.year || b.rating - a.rating;
+      });
+    }
+    if (state.sortBy === 'title') {
+      return items.slice().sort(function (a, b) {
+        return a.title.localeCompare(b.title);
+      });
+    }
+    return items;
   }
 
   function renderCard(item, savedState) {
@@ -98,18 +119,20 @@
     var idsForTab = getSavedIdsForTab(savedState, state.tab);
     var q = state.search.trim().toLowerCase();
 
-    var items = idsForTab
-      .map(function (id) { return catalogApi.getById(id); })
-      .filter(Boolean)
-      .filter(function (item) {
-        if (state.typeFilter !== 'All' && item.type !== state.typeFilter) return false;
-        if (!q) return true;
-        return (
-          item.title.toLowerCase().indexOf(q) !== -1 ||
-          item.genre.toLowerCase().indexOf(q) !== -1 ||
-          item.director.toLowerCase().indexOf(q) !== -1
-        );
-      });
+    var items = sortItems(
+      idsForTab
+        .map(function (id) { return catalogApi.getById(id); })
+        .filter(Boolean)
+        .filter(function (item) {
+          if (state.typeFilter !== 'All' && item.type !== state.typeFilter) return false;
+          if (!q) return true;
+          return (
+            item.title.toLowerCase().indexOf(q) !== -1 ||
+            item.genre.toLowerCase().indexOf(q) !== -1 ||
+            item.director.toLowerCase().indexOf(q) !== -1
+          );
+        })
+    );
 
     var tabs = [
       { id: 'all', label: 'All Saved', count: counts.totalUnique },
@@ -192,11 +215,22 @@
           '<div class="wl-tabs" role="tablist" aria-label="Collection tabs">' + tabsHtml + '</div>' +
           '<div class="wl-controls">' +
             '<input type="search" id="wlSearchInput" class="wl-search" placeholder="Search saved titles..." value="' + escapeHtml(state.search) + '" aria-label="Search saved titles" />' +
+            '<select id="wlSortSelect" class="wl-select" aria-label="Sort saved titles">' +
+              '<option value="default"' + (state.sortBy === 'default' ? ' selected' : '') + '>Sort: Default Order</option>' +
+              '<option value="rated"' + (state.sortBy === 'rated' ? ' selected' : '') + '>Sort: Highest Rated</option>' +
+              '<option value="newest"' + (state.sortBy === 'newest' ? ' selected' : '') + '>Sort: Newest</option>' +
+              '<option value="title"' + (state.sortBy === 'title' ? ' selected' : '') + '>Sort: Title A–Z</option>' +
+            '</select>' +
           '</div>' +
         '</div>' +
         '<div class="wl-filter-row">' +
           '<div class="wl-pills">' + typePillsHtml + '</div>' +
-          '<div>' + clearControl + '</div>' +
+          '<div class="wl-utility-actions">' +
+            '<button type="button" class="wl-util-btn" data-wl-action="export-json">Export JSON</button>' +
+            '<button type="button" class="wl-util-btn" data-wl-action="trigger-import">Import JSON</button>' +
+            '<input type="file" id="wlImportInput" accept="application/json,.json" class="sr-only" aria-label="Import watchlist JSON file" />' +
+            clearControl +
+          '</div>' +
         '</div>' +
       '</section>' +
       bodyHtml;
@@ -212,11 +246,97 @@
     }
   }
 
+  function showActionToast(message, undoCallback) {
+    if (!uiApi || typeof uiApi.showToast !== 'function') return;
+    uiApi.showToast({
+      message: message,
+      onUndo: undoCallback
+    });
+  }
+
+  function exportWatchlistJson() {
+    var current = watchlistApi.getState();
+    var payload = {
+      app: 'FunFusion',
+      exportedAt: new Date().toISOString(),
+      watchlistIds: current.watchlistIds,
+      favouriteIds: current.favouriteIds,
+      watchedIds: current.watchedIds
+    };
+    var jsonText = JSON.stringify(payload, null, 2);
+    var blob = new Blob([jsonText], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = 'funfusion-watchlist.json';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showActionToast('Exported watchlist library to funfusion-watchlist.json');
+  }
+
+  function filterValidIds(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (id) {
+      return Boolean(catalogApi.getById(String(id || '').trim()));
+    });
+  }
+
+  function mergeUnique(baseList, incomingList) {
+    var seen = {};
+    var out = [];
+    baseList.concat(incomingList).forEach(function (id) {
+      if (!seen[id]) {
+        seen[id] = true;
+        out.push(id);
+      }
+    });
+    return out;
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result || '{}'));
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Invalid JSON structure');
+        }
+        var incomingWatchlist = filterValidIds(parsed.watchlistIds);
+        var incomingFavourites = filterValidIds(parsed.favouriteIds);
+        var incomingWatched = filterValidIds(parsed.watchedIds);
+        var totalImported = incomingWatchlist.length + incomingFavourites.length + incomingWatched.length;
+        if (!totalImported) {
+          showActionToast('No valid FunFusion catalog titles found in that JSON file.');
+          return;
+        }
+        var previousSnapshot = watchlistApi.getState();
+        var merged = {
+          watchlistIds: mergeUnique(previousSnapshot.watchlistIds, incomingWatchlist),
+          favouriteIds: mergeUnique(previousSnapshot.favouriteIds, incomingFavourites),
+          watchedIds: mergeUnique(previousSnapshot.watchedIds, incomingWatched)
+        };
+        watchlistApi.replaceState(merged);
+        render(false);
+        showActionToast('Imported watchlist JSON successfully.', function () {
+          watchlistApi.replaceState(previousSnapshot);
+          render(false);
+        });
+      } catch (_) {
+        showActionToast('Could not import file: please select a valid FunFusion JSON export.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
   rootEl.addEventListener('click', function (event) {
     var btn = event.target.closest('[data-wl-action]');
     if (!btn) return;
     var action = btn.getAttribute('data-wl-action');
     var id = btn.getAttribute('data-id');
+    var item = id ? catalogApi.getById(id) : null;
 
     switch (action) {
       case 'switch-tab':
@@ -230,25 +350,72 @@
       case 'reset-filters':
         state.tab = 'all';
         state.typeFilter = 'All';
+        state.sortBy = 'default';
         state.search = '';
         render(false);
         break;
-      case 'toggle-watchlist':
-        watchlistApi.toggleWatchlist(id);
+      case 'toggle-watchlist': {
+        var addedWl = watchlistApi.toggleWatchlist(id);
         render(false);
+        if (item) {
+          showActionToast(
+            (addedWl ? 'Added "' : 'Removed "') + item.title + (addedWl ? '" to Watchlist' : '" from Watchlist'),
+            function () {
+              watchlistApi.toggleWatchlist(id);
+              render(false);
+            }
+          );
+        }
         break;
-      case 'toggle-favourite':
-        watchlistApi.toggleFavourite(id);
+      }
+      case 'toggle-favourite': {
+        var addedFav = watchlistApi.toggleFavourite(id);
         render(false);
+        if (item) {
+          showActionToast(
+            (addedFav ? 'Added "' : 'Removed "') + item.title + (addedFav ? '" to Favourites' : '" from Favourites'),
+            function () {
+              watchlistApi.toggleFavourite(id);
+              render(false);
+            }
+          );
+        }
         break;
-      case 'toggle-watched':
-        watchlistApi.toggleWatched(id);
+      }
+      case 'toggle-watched': {
+        var markedWatched = watchlistApi.toggleWatched(id);
         render(false);
+        if (item) {
+          showActionToast(
+            (markedWatched ? 'Marked "' : 'Unmarked "') + item.title + (markedWatched ? '" as Watched' : '" from Watched'),
+            function () {
+              watchlistApi.toggleWatched(id);
+              render(false);
+            }
+          );
+        }
         break;
-      case 'remove':
+      }
+      case 'remove': {
+        var prevBeforeRemove = watchlistApi.getState();
         watchlistApi.removeFromAll(id);
         render(false);
+        if (item) {
+          showActionToast('Removed "' + item.title + '" from all lists', function () {
+            watchlistApi.replaceState(prevBeforeRemove);
+            render(false);
+          });
+        }
         break;
+      }
+      case 'export-json':
+        exportWatchlistJson();
+        break;
+      case 'trigger-import': {
+        var fileInput = document.getElementById('wlImportInput');
+        if (fileInput) fileInput.click();
+        break;
+      }
       case 'request-clear':
         state.confirmClear = true;
         render(false);
@@ -257,11 +424,17 @@
         state.confirmClear = false;
         render(false);
         break;
-      case 'confirm-clear':
+      case 'confirm-clear': {
+        var prevBeforeClear = watchlistApi.getState();
         state.confirmClear = false;
         watchlistApi.clearAll();
         render(false);
+        showActionToast('Cleared all saved titles', function () {
+          watchlistApi.replaceState(prevBeforeClear);
+          render(false);
+        });
         break;
+      }
       default:
         break;
     }
@@ -271,6 +444,17 @@
     if (event.target && event.target.id === 'wlSearchInput') {
       state.search = event.target.value;
       render(true);
+    }
+  });
+
+  rootEl.addEventListener('change', function (event) {
+    if (!event.target) return;
+    if (event.target.id === 'wlSortSelect') {
+      state.sortBy = event.target.value || 'default';
+      render(false);
+    } else if (event.target.id === 'wlImportInput' && event.target.files && event.target.files[0]) {
+      handleImportFile(event.target.files[0]);
+      event.target.value = '';
     }
   });
 

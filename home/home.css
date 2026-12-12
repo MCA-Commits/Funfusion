@@ -178,6 +178,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  touch-action: pan-y;
 }
 
 .hf-spotlight-visual {
@@ -264,9 +265,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--ff-border);
+}
+
+.hf-spotlight-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .hf-dots-group {

@@ -38,10 +38,66 @@
       store.setUi({ activeBlogId: null, activeModal: null });
     }
 
+    var reviewDraft = config.initialReviewDraft || null;
+    if (reviewDraft && !store.getState().ui.activeModal) {
+      store.setUi({ activeModal: 'write-review' });
+    }
+
     var r = NS.renderers;
     var apiBase = typeof config.apiBase === 'string' ? config.apiBase.replace(/\/+$/, '') : '';
     var previousBodyOverflow = null;
     var lastModalTrigger = null;
+
+    function getModalFocusableElements(modalEl) {
+      if (global.FunFusionUI && typeof global.FunFusionUI.getFocusableElements === 'function') {
+        return global.FunFusionUI.getFocusableElements(modalEl);
+      }
+      if (!modalEl) return [];
+      var selector = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+      return Array.prototype.slice.call(modalEl.querySelectorAll(selector)).filter(function (el) {
+        return el.offsetParent !== null || el.getClientRects().length > 0;
+      });
+    }
+
+    function trapModalFocus(event, modalEl) {
+      if (global.FunFusionUI && typeof global.FunFusionUI.trapFocus === 'function') {
+        global.FunFusionUI.trapFocus(event, modalEl);
+        return;
+      }
+      if (!event || event.key !== 'Tab' || !modalEl) return;
+      var focusables = getModalFocusableElements(modalEl);
+      if (!focusables.length) {
+        event.preventDefault();
+        return;
+      }
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      if (event.shiftKey) {
+        if (document.activeElement === first || !modalEl.contains(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !modalEl.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    function setBackgroundInertState(isInert) {
+      var selectors = ['#ff-navbar-root', '#ff-footer-root', '.br-header', '.br-main'];
+      if (global.FunFusionUI && typeof global.FunFusionUI.setBackgroundInert === 'function') {
+        global.FunFusionUI.setBackgroundInert(selectors, isInert);
+        return;
+      }
+      selectors.forEach(function (sel) {
+        var nodes = document.querySelectorAll(sel);
+        for (var i = 0; i < nodes.length; i++) {
+          if ('inert' in nodes[i]) nodes[i].inert = Boolean(isInert);
+          if (isInert) nodes[i].setAttribute('aria-hidden', 'true');
+          else nodes[i].removeAttribute('aria-hidden');
+        }
+      });
+    }
 
     function apiRequest(pathSuffix, method, payload) {
       if (!apiBase || typeof fetch !== 'function') return Promise.resolve(null);
@@ -166,7 +222,7 @@
         var activeBlog = store.getBlogById(ui.activeBlogId);
         modalHtml = r.renderReadBlogModal(activeBlog, store.isBookmarked(ui.activeBlogId));
       } else if (ui.activeModal === 'write-review') {
-        modalHtml = r.renderWriteReviewModal();
+        modalHtml = r.renderWriteReviewModal(reviewDraft);
       } else if (ui.activeModal === 'write-blog') {
         modalHtml = r.renderWriteBlogModal();
       }
@@ -180,6 +236,7 @@
 
       var hasModalNow = Boolean(ui.activeModal && modalHtml);
       syncBodyScrollLock(hasModalNow);
+      setBackgroundInertState(hasModalNow);
 
       if (hasModalNow) {
         var nextModalScroll = rootEl.querySelector('.br-modal-scroll');
@@ -268,6 +325,7 @@
           break;
         case 'open-write-review':
           lastModalTrigger = actionEl;
+          reviewDraft = config.defaultReviewerName ? { reviewerName: config.defaultReviewerName } : null;
           store.setUi({ activeModal: 'write-review' });
           render(false);
           break;
@@ -277,11 +335,13 @@
           render(false);
           break;
         case 'close-modal':
+          reviewDraft = null;
           store.setUi({ activeModal: null, activeBlogId: null });
           render(false);
           break;
         case 'close-modal-backdrop':
           if (event.target === actionEl) {
+            reviewDraft = null;
             store.setUi({ activeModal: null, activeBlogId: null });
             render(false);
           }
@@ -413,9 +473,16 @@
     }
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape' && store.getState().ui.activeModal) {
+      if (!store.getState().ui.activeModal) return;
+      if (event.key === 'Escape') {
+        reviewDraft = null;
         store.setUi({ activeModal: null, activeBlogId: null });
         render(false);
+        return;
+      }
+      if (event.key === 'Tab') {
+        var modalEl = rootEl.querySelector('.br-modal');
+        if (modalEl) trapModalFocus(event, modalEl);
       }
     }
 
@@ -438,6 +505,7 @@
       },
       destroy: function () {
         syncBodyScrollLock(false);
+        setBackgroundInertState(false);
         rootEl.removeEventListener('click', handleClick);
         rootEl.removeEventListener('input', handleInput);
         rootEl.removeEventListener('change', handleChange);

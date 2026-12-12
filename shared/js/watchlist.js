@@ -239,6 +239,9 @@
       writeState(state);
     },
     getCounts: getCounts,
+    replaceState: function (nextState) {
+      return writeState(nextState);
+    },
     clearAll: function () {
       return writeState({ watchlistIds: [], favouriteIds: [], watchedIds: [] });
     }

@@ -59,8 +59,24 @@
 
         var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
         var scopedStorageKey = 'entertainment_blogs_reviews_v1';
-        if (inFunFusionHost && window.FunFusionSession && typeof window.FunFusionSession.getScopedStorageKey === 'function') {
-          scopedStorageKey = window.FunFusionSession.getScopedStorageKey('entertainment_blogs_reviews_v1');
+        var defaultReviewerName = '';
+        if (inFunFusionHost && window.FunFusionSession) {
+          if (typeof window.FunFusionSession.getScopedStorageKey === 'function') {
+            scopedStorageKey = window.FunFusionSession.getScopedStorageKey('entertainment_blogs_reviews_v1');
+          }
+          if (typeof window.FunFusionSession.getDisplayName === 'function' && window.FunFusionSession.isAuthenticated()) {
+            defaultReviewerName = window.FunFusionSession.getDisplayName();
+          }
+        }
+
+        var initialReviewDraft = null;
+        if (params.get('writeReview') === '1') {
+          initialReviewDraft = {
+            mediaTitle: params.get('title') || '',
+            mediaType: params.get('type') === 'TV Shows' ? 'TV Shows' : 'Movies',
+            releaseYear: params.get('year') || '',
+            reviewerName: defaultReviewerName
+          };
         }
 
         var moduleInstance = window.BlogsReviewsModule.mount('#blogs-reviews-root', {
@@ -71,6 +87,8 @@
           defaultTab: defaultTab,
           storageKey: scopedStorageKey,
           apiBase: inFunFusionHost && (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? '/api/blogs-reviews' : '',
+          defaultReviewerName: defaultReviewerName,
+          initialReviewDraft: initialReviewDraft,
           initialSearch: params.get('q') || '',
           initialBlogId: params.get('blog') || null
         });
