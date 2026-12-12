@@ -1,0 +1,583 @@
+(function (global) {
+  'use strict';
+
+  var NS = (global.BlogsReviewsNS = global.BlogsReviewsNS || {});
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatDate(isoDate) {
+    if (!isoDate) return '';
+    var parts = String(isoDate).split('-');
+    if (parts.length !== 3) return escapeHtml(isoDate);
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var monthIdx = parseInt(parts[1], 10) - 1;
+    var monthLabel = months[monthIdx] || parts[1];
+    return monthLabel + ' ' + parseInt(parts[2], 10) + ', ' + parts[0];
+  }
+
+  function renderStars(rating, maxStars) {
+    var max = maxStars || 5;
+    var count = Math.round(Number(rating) || 0);
+    var html = '<span class="br-stars" aria-label="' + count + ' out of ' + max + ' stars">';
+    for (var i = 1; i <= max; i++) {
+      var filled = i <= count ? 'br-star--filled' : 'br-star--empty';
+      html += '<span class="br-star ' + filled + '" aria-hidden="true">★</span>';
+    }
+    html += '</span>';
+    return html;
+  }
+
+  function renderHeader(state, stats, config) {
+    var ui = state.ui;
+    var savedCount = state.persisted.bookmarkedBlogIds.length;
+    var totalBlogs = state.persisted.blogs.length;
+    var totalReviews = state.persisted.reviews.length;
+
+    return (
+      '<header class="br-header">' +
+        '<div class="br-header-top">' +
+          '<div class="br-title-group">' +
+            '<span class="br-eyebrow">' + escapeHtml(config.eyebrow || 'Movies & TV Editorial Hub') + '</span>' +
+            '<h1 class="br-title">' + escapeHtml(config.title || 'Blogs & Reviews') + '</h1>' +
+            '<p class="br-subtitle">' + escapeHtml(config.subtitle || 'In-depth cinema essays, series analyses, critic picks, and audience reviews.') + '</p>' +
+          '</div>' +
+          '<div class="br-header-actions">' +
+            '<button type="button" class="br-btn br-btn--ghost" data-action="open-write-blog">+ Publish Blog</button>' +
+            '<button type="button" class="br-btn br-btn--primary" data-action="open-write-review">+ Write Review</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="br-toolbar">' +
+          '<nav class="br-tabs" role="tablist" aria-label="Module sections">' +
+            renderTabButton('all', 'All Feed', totalBlogs + totalReviews, ui.activeTab) +
+            renderTabButton('blogs', 'Editorial Blogs', totalBlogs, ui.activeTab) +
+            renderTabButton('reviews', 'Reviews', totalReviews, ui.activeTab) +
+            renderTabButton('saved', 'Saved', savedCount, ui.activeTab) +
+          '</nav>' +
+          '<div class="br-controls">' +
+            '<div class="br-search-wrap">' +
+              '<span class="br-search-icon" aria-hidden="true">⌕</span>' +
+              '<input type="search" class="br-search-input" data-role="search-input" placeholder="Search films, shows, critics, tags..." value="' + escapeHtml(ui.searchQuery) + '" aria-label="Search blogs and reviews" />' +
+            '</div>' +
+            '<select class="br-select" data-role="sort-select" aria-label="Sort items">' +
+              '<option value="latest"' + (ui.sortBy === 'latest' ? ' selected' : '') + '>Sort: Latest</option>' +
+              '<option value="highest"' + (ui.sortBy === 'highest' ? ' selected' : '') + '>Sort: Highest Rated</option>' +
+              '<option value="helpful"' + (ui.sortBy === 'helpful' ? ' selected' : '') + '>Sort: Most Helpful</option>' +
+              '<option value="discussed"' + (ui.sortBy === 'discussed' ? ' selected' : '') + '>Sort: Most Discussed</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div class="br-filter-row">' +
+          '<div class="br-pill-group" role="group" aria-label="Category filter">' +
+            renderFilterPill('category', 'All', ui.categoryFilter) +
+            renderFilterPill('category', 'Movies', ui.categoryFilter) +
+            renderFilterPill('category', 'TV Shows', ui.categoryFilter) +
+          '</div>' +
+          '<div class="br-filter-meta">' +
+            '<span class="br-stat-chip">Avg Score: <strong>' + escapeHtml(stats.average) + '/5</strong></span>' +
+            '<button type="button" class="br-link-btn" data-action="reset-demo" title="Restore original sample blogs and reviews">Reset Demo Data</button>' +
+          '</div>' +
+        '</div>' +
+      '</header>'
+    );
+  }
+
+  function renderTabButton(tabId, label, count, activeTab) {
+    var active = tabId === activeTab;
+    return (
+      '<button type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" ' +
+      'class="br-tab' + (active ? ' br-tab--active' : '') + '" ' +
+      'data-action="switch-tab" data-tab="' + escapeHtml(tabId) + '">' +
+        '<span>' + escapeHtml(label) + '</span>' +
+        '<span class="br-tab-count">' + escapeHtml(count) + '</span>' +
+      '</button>'
+    );
+  }
+
+  function renderFilterPill(group, value, activeValue) {
+    var isActive = value === activeValue;
+    return (
+      '<button type="button" class="br-pill' + (isActive ? ' br-pill--active' : '') + '" ' +
+      'data-action="filter-' + group + '" data-value="' + escapeHtml(value) + '">' +
+        escapeHtml(value) +
+      '</button>'
+    );
+  }
+
+  function renderBlogCard(blog, isBookmarked, isFeatured) {
+    var tagsHtml = (blog.tags || [])
+      .slice(0, 3)
+      .map(function (t) {
+        return '<span class="br-tag">#' + escapeHtml(t) + '</span>';
+      })
+      .join('');
+
+    var commentCount = (blog.comments || []).length;
+    var accentClass = 'br-accent--' + escapeHtml(blog.accent || 'crimson');
+
+    return (
+      '<article class="br-blog-card ' + (isFeatured ? 'br-blog-card--featured ' : '') + accentClass + '">' +
+        '<div class="br-blog-visual">' +
+          '<div class="br-blog-badges">' +
+            '<span class="br-badge br-badge--category">' + escapeHtml(blog.category) + '</span>' +
+            '<span class="br-badge br-badge--sub">' + escapeHtml(blog.subCategory) + '</span>' +
+          '</div>' +
+          '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
+          'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
+          'aria-label="' + (isBookmarked ? 'Remove bookmark' : 'Bookmark article') + '">' +
+            (isBookmarked ? '★ Saved' : '☆ Save') +
+          '</button>' +
+          '<div class="br-visual-subject">' +
+            '<span class="br-visual-year">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.releaseYear) || '') + '</span>' +
+            '<span class="br-visual-label">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.subject) || blog.category) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="br-blog-body">' +
+          '<div class="br-blog-meta-top">' +
+            '<span>' + escapeHtml(formatDate(blog.publishedAt)) + '</span>' +
+            '<span>•</span>' +
+            '<span>' + escapeHtml(blog.readTime) + '</span>' +
+          '</div>' +
+          '<h3 class="br-blog-title">' +
+            '<button type="button" class="br-title-link" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
+              escapeHtml(blog.title) +
+            '</button>' +
+          '</h3>' +
+          '<p class="br-blog-excerpt">' + escapeHtml(blog.excerpt) + '</p>' +
+          '<div class="br-tag-list">' + tagsHtml + '</div>' +
+          '<div class="br-blog-footer">' +
+            '<div class="br-author">' +
+              '<span class="br-avatar" aria-hidden="true">' + escapeHtml((blog.author || 'A').charAt(0).toUpperCase()) + '</span>' +
+              '<div>' +
+                '<div class="br-author-name">' + escapeHtml(blog.author) + '</div>' +
+                '<div class="br-author-role">' + escapeHtml(blog.authorRole || 'Contributor') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="br-card-actions">' +
+              (blog.isUserCreated
+                ? '<button type="button" class="br-icon-danger" data-action="delete-blog" data-id="' + escapeHtml(blog.id) + '" title="Delete blog post">Delete</button>'
+                : '') +
+              '<button type="button" class="br-btn br-btn--sm br-btn--secondary" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
+                'Read (' + commentCount + ' 💬)' +
+              '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function renderBlogsSection(blogs, store, showHeading) {
+    var html = '<section class="br-section" aria-label="Editorial Blogs">';
+    if (showHeading) {
+      html +=
+        '<div class="br-section-head">' +
+          '<h2 class="br-section-title">Editorial Blogs &amp; Deep Dives</h2>' +
+          '<span class="br-section-count">' + blogs.length + ' ' + (blogs.length === 1 ? 'article' : 'articles') + '</span>' +
+        '</div>';
+    }
+
+    if (!blogs.length) {
+      html +=
+        '<div class="br-empty">' +
+          '<p>No blog articles match your current filters.</p>' +
+          '<button type="button" class="br-btn br-btn--secondary" data-action="clear-filters">Clear Filters</button>' +
+        '</div>';
+      html += '</section>';
+      return html;
+    }
+
+    html += '<div class="br-blogs-grid">';
+    blogs.forEach(function (blog, idx) {
+      var isFeatured = idx === 0 && blogs.length > 1;
+      html += renderBlogCard(blog, store.isBookmarked(blog.id), isFeatured);
+    });
+    html += '</div></section>';
+    return html;
+  }
+
+  function renderReviewSummaryBar(stats, ui) {
+    var barsHtml = '';
+    for (var star = 5; star >= 1; star--) {
+      var count = stats.distribution[star] || 0;
+      var pct = stats.total ? Math.round((count / stats.total) * 100) : 0;
+      var isActive = String(ui.ratingFilter) === String(star);
+      barsHtml +=
+        '<button type="button" class="br-dist-row' + (isActive ? ' br-dist-row--active' : '') + '" ' +
+        'data-action="filter-rating" data-value="' + (isActive ? 'All' : String(star)) + '" ' +
+        'title="Filter by ' + star + ' star reviews">' +
+          '<span class="br-dist-label">' + star + '★</span>' +
+          '<span class="br-dist-track"><span class="br-dist-fill" style="width:' + pct + '%"></span></span>' +
+          '<span class="br-dist-count">' + count + '</span>' +
+        '</button>';
+    }
+
+    return (
+      '<div class="br-review-overview">' +
+        '<div class="br-score-card">' +
+          '<div class="br-score-big">' + escapeHtml(stats.average) + '<span>/5</span></div>' +
+          renderStars(Number(stats.average), 5) +
+          '<div class="br-score-meta">' + stats.total + ' total reviews (' + stats.criticCount + ' Critics · ' + stats.audienceCount + ' Audience)</div>' +
+        '</div>' +
+        '<div class="br-dist-list">' + barsHtml + '</div>' +
+        '<div class="br-reviewer-filters">' +
+          '<span class="br-filter-label">Reviewer Type</span>' +
+          '<div class="br-pill-group">' +
+            renderFilterPill('reviewer', 'All', ui.reviewerTypeFilter) +
+            renderFilterPill('reviewer', 'Critic', ui.reviewerTypeFilter) +
+            renderFilterPill('reviewer', 'Audience', ui.reviewerTypeFilter) +
+          '</div>' +
+          (ui.ratingFilter !== 'All'
+            ? '<button type="button" class="br-link-btn" data-action="filter-rating" data-value="All">Clear ' + escapeHtml(ui.ratingFilter) + '★ filter</button>'
+            : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderReviewCard(review, isHelpful, isSpoilerRevealed) {
+    var hideSpoiler = review.containsSpoiler && !isSpoilerRevealed;
+    var prosHtml = (review.pros || [])
+      .map(function (p) {
+        return '<span class="br-pro-chip">+ ' + escapeHtml(p) + '</span>';
+      })
+      .join('');
+    var consHtml = (review.cons || [])
+      .map(function (c) {
+        return '<span class="br-con-chip">− ' + escapeHtml(c) + '</span>';
+      })
+      .join('');
+
+    return (
+      '<article class="br-review-card">' +
+        '<div class="br-review-head">' +
+          '<div>' +
+            '<div class="br-review-media-meta">' +
+              '<span class="br-badge br-badge--category">' + escapeHtml(review.mediaType) + '</span>' +
+              '<span class="br-review-year">' + escapeHtml(review.releaseYear) + '</span>' +
+              (review.containsSpoiler ? '<span class="br-badge br-badge--spoiler">Spoiler Alert</span>' : '') +
+            '</div>' +
+            '<h3 class="br-review-media-title">' + escapeHtml(review.mediaTitle) + '</h3>' +
+          '</div>' +
+          '<div class="br-review-rating-box">' +
+            '<span class="br-rating-num">' + escapeHtml(Number(review.rating).toFixed(1)) + '</span>' +
+            renderStars(review.rating, 5) +
+          '</div>' +
+        '</div>' +
+        '<h4 class="br-review-headline">“' + escapeHtml(review.headline) + '”</h4>' +
+        (hideSpoiler
+          ? '<div class="br-spoiler-box">' +
+              '<p class="br-spoiler-blur" aria-hidden="true">' + escapeHtml(review.body) + '</p>' +
+              '<button type="button" class="br-btn br-btn--sm br-btn--secondary br-spoiler-btn" data-action="reveal-spoiler" data-id="' + escapeHtml(review.id) + '">' +
+                'Reveal Spoiler Review' +
+              '</button>' +
+            '</div>'
+          : '<p class="br-review-body">' + escapeHtml(review.body) + '</p>') +
+        ((prosHtml || consHtml)
+          ? '<div class="br-pros-cons">' + prosHtml + consHtml + '</div>'
+          : '') +
+        '<div class="br-review-footer">' +
+          '<div class="br-reviewer-info">' +
+            '<span class="br-reviewer-name">' + escapeHtml(review.reviewerName) + '</span>' +
+            '<span class="br-role-pill br-role-pill--' + (review.reviewerType === 'Critic' ? 'critic' : 'audience') + '">' +
+              escapeHtml(review.reviewerType) +
+            '</span>' +
+            '<span class="br-review-date">' + escapeHtml(formatDate(review.createdAt)) + '</span>' +
+          '</div>' +
+          '<div class="br-card-actions">' +
+            (review.isUserCreated
+              ? '<button type="button" class="br-icon-danger" data-action="delete-review" data-id="' + escapeHtml(review.id) + '">Delete</button>'
+              : '') +
+            '<button type="button" class="br-helpful-btn' + (isHelpful ? ' br-helpful-btn--active' : '') + '" ' +
+            'data-action="toggle-helpful" data-id="' + escapeHtml(review.id) + '" ' +
+            'aria-pressed="' + (isHelpful ? 'true' : 'false') + '">' +
+              '▲ Helpful (' + escapeHtml(review.helpfulCount || 0) + ')' +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function renderReviewsSection(reviews, allStats, store, ui, showHeading) {
+    var html = '<section class="br-section" aria-label="Movies and TV Reviews">';
+    if (showHeading) {
+      html +=
+        '<div class="br-section-head">' +
+          '<h2 class="br-section-title">Critic &amp; Audience Reviews</h2>' +
+          '<span class="br-section-count">' + reviews.length + ' ' + (reviews.length === 1 ? 'review' : 'reviews') + '</span>' +
+        '</div>';
+    }
+
+    html += renderReviewSummaryBar(allStats, ui);
+
+    if (!reviews.length) {
+      html +=
+        '<div class="br-empty">' +
+          '<p>No reviews match your current filters.</p>' +
+          '<button type="button" class="br-btn br-btn--secondary" data-action="clear-filters">Clear Filters</button>' +
+        '</div>';
+      html += '</section>';
+      return html;
+    }
+
+    html += '<div class="br-reviews-grid">';
+    reviews.forEach(function (rev) {
+      html += renderReviewCard(rev, store.isHelpfulVoted(rev.id), store.isSpoilerRevealed(rev.id));
+    });
+    html += '</div></section>';
+    return html;
+  }
+
+  function renderReadBlogModal(blog, isBookmarked) {
+    if (!blog) return '';
+    var paragraphsHtml = (blog.content || [])
+      .map(function (p) {
+        return '<p>' + escapeHtml(p) + '</p>';
+      })
+      .join('');
+
+    var tagsHtml = (blog.tags || [])
+      .map(function (t) {
+        return '<span class="br-tag">#' + escapeHtml(t) + '</span>';
+      })
+      .join('');
+
+    var comments = blog.comments || [];
+    var commentsHtml = comments.length
+      ? comments
+          .map(function (c) {
+            return (
+              '<div class="br-comment-item">' +
+                '<div class="br-comment-head">' +
+                  '<strong>' + escapeHtml(c.author) + '</strong>' +
+                  '<span>' + escapeHtml(formatDate(c.createdAt)) + '</span>' +
+                '</div>' +
+                '<p>' + escapeHtml(c.text) + '</p>' +
+              '</div>'
+            );
+          })
+          .join('')
+      : '<p class="br-muted">No comments yet. Start the discussion below.</p>';
+
+    return (
+      '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
+        '<div class="br-modal br-modal--article" role="dialog" aria-modal="true" aria-labelledby="br-article-modal-title">' +
+          '<div class="br-modal-header">' +
+            '<div class="br-modal-badges">' +
+              '<span class="br-badge br-badge--category">' + escapeHtml(blog.category) + '</span>' +
+              '<span class="br-badge br-badge--sub">' + escapeHtml(blog.subCategory) + '</span>' +
+              '<span class="br-muted">' + escapeHtml(blog.readTime) + '</span>' +
+            '</div>' +
+            '<div class="br-modal-header-actions">' +
+              '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
+              'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '">' +
+                (isBookmarked ? '★ Saved' : '☆ Save') +
+              '</button>' +
+              '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="br-modal-scroll">' +
+            '<h2 id="br-article-modal-title" class="br-article-title">' + escapeHtml(blog.title) + '</h2>' +
+            '<div class="br-article-byline">' +
+              '<span>By <strong>' + escapeHtml(blog.author) + '</strong> (' + escapeHtml(blog.authorRole || 'Contributor') + ')</span>' +
+              '<span>•</span>' +
+              '<span>' + escapeHtml(formatDate(blog.publishedAt)) + '</span>' +
+            '</div>' +
+            (blog.mediaMeta
+              ? '<div class="br-media-fact-strip">' +
+                  '<span><strong>Spotlight:</strong> ' + escapeHtml(blog.mediaMeta.subject) + '</span>' +
+                  '<span><strong>Year:</strong> ' + escapeHtml(blog.mediaMeta.releaseYear) + '</span>' +
+                  '<span><strong>Genre:</strong> ' + escapeHtml(blog.mediaMeta.genre) + '</span>' +
+                '</div>'
+              : '') +
+            '<div class="br-article-content">' + paragraphsHtml + '</div>' +
+            '<div class="br-tag-list">' + tagsHtml + '</div>' +
+            '<hr class="br-divider" />' +
+            '<section class="br-comments-section" aria-label="Article Comments">' +
+              '<h3>Reader Discussion (' + comments.length + ')</h3>' +
+              '<div class="br-comments-list">' + commentsHtml + '</div>' +
+              '<form class="br-form br-comment-form" data-form="add-comment" data-blog-id="' + escapeHtml(blog.id) + '">' +
+                '<div class="br-form-row">' +
+                  '<input type="text" name="author" class="br-input" placeholder="Your name" required maxlength="50" />' +
+                '</div>' +
+                '<div class="br-form-row">' +
+                  '<textarea name="text" class="br-textarea" rows="3" placeholder="Share your thoughts on this article..." required maxlength="500"></textarea>' +
+                '</div>' +
+                '<button type="submit" class="br-btn br-btn--primary br-btn--sm">Post Comment</button>' +
+              '</form>' +
+            '</section>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderWriteReviewModal() {
+    var currentYear = new Date().getFullYear();
+    return (
+      '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
+        '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
+          '<div class="br-modal-header">' +
+            '<h2 id="br-write-review-title" class="br-modal-title">Write a Movie or TV Review</h2>' +
+            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+          '</div>' +
+          '<form class="br-form br-modal-scroll" data-form="submit-review">' +
+            '<div class="br-form-grid">' +
+              '<label class="br-field">' +
+                '<span>Movie or TV Show Title *</span>' +
+                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" required maxlength="100" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Category *</span>' +
+                '<select name="mediaType" class="br-select">' +
+                  '<option value="Movies">Movies</option>' +
+                  '<option value="TV Shows">TV Shows</option>' +
+                '</select>' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Release Year</span>' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + currentYear + '" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Rating (1–5 Stars) *</span>' +
+                '<select name="rating" class="br-select">' +
+                  '<option value="5">5 ★ — Masterpiece</option>' +
+                  '<option value="4">4 ★ — Great Watch</option>' +
+                  '<option value="3">3 ★ — Solid / Mixed</option>' +
+                  '<option value="2">2 ★ — Underwhelming</option>' +
+                  '<option value="1">1 ★ — Skip It</option>' +
+                '</select>' +
+              '</label>' +
+            '</div>' +
+            '<label class="br-field">' +
+              '<span>Review Headline *</span>' +
+              '<input type="text" name="headline" class="br-input" placeholder="Sum up your verdict in one sharp line" required maxlength="140" />' +
+            '</label>' +
+            '<label class="br-field">' +
+              '<span>Full Review *</span>' +
+              '<textarea name="body" class="br-textarea" rows="4" placeholder="What worked, what stood out, and who would enjoy it?" required maxlength="1200"></textarea>' +
+            '</label>' +
+            '<div class="br-form-grid">' +
+              '<label class="br-field">' +
+                '<span>Pros (comma separated)</span>' +
+                '<input type="text" name="pros" class="br-input" placeholder="Great pacing, Strong soundtrack" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Cons (comma separated)</span>' +
+                '<input type="text" name="cons" class="br-input" placeholder="Slow middle act" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Your Name *</span>' +
+                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" required maxlength="50" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Reviewer Role</span>' +
+                '<select name="reviewerType" class="br-select">' +
+                  '<option value="Audience">Audience</option>' +
+                  '<option value="Critic">Critic</option>' +
+                '</select>' +
+              '</label>' +
+            '</div>' +
+            '<label class="br-checkbox-row">' +
+              '<input type="checkbox" name="containsSpoiler" />' +
+              '<span>Contains plot spoilers (blur review body until clicked)</span>' +
+            '</label>' +
+            '<div class="br-form-actions">' +
+              '<button type="button" class="br-btn br-btn--ghost" data-action="close-modal">Cancel</button>' +
+              '<button type="submit" class="br-btn br-btn--primary">Publish Review</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderWriteBlogModal() {
+    var currentYear = new Date().getFullYear();
+    return (
+      '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
+        '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-blog-title">' +
+          '<div class="br-modal-header">' +
+            '<h2 id="br-write-blog-title" class="br-modal-title">Publish Editorial Blog</h2>' +
+            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+          '</div>' +
+          '<form class="br-form br-modal-scroll" data-form="submit-blog">' +
+            '<label class="br-field">' +
+              '<span>Article Title *</span>' +
+              '<input type="text" name="title" class="br-input" placeholder="e.g., Why Practical Effects Still Captivate Audiences" required maxlength="140" />' +
+            '</label>' +
+            '<div class="br-form-grid">' +
+              '<label class="br-field">' +
+                '<span>Category *</span>' +
+                '<select name="category" class="br-select">' +
+                  '<option value="Movies">Movies</option>' +
+                  '<option value="TV Shows">TV Shows</option>' +
+                '</select>' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Format / Sub-category</span>' +
+                '<select name="subCategory" class="br-select">' +
+                  '<option value="Deep Dive">Deep Dive</option>' +
+                  '<option value="Analysis">Analysis</option>' +
+                  '<option value="Feature">Feature</option>' +
+                  '<option value="News & Features">News &amp; Features</option>' +
+                '</select>' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Featured Movie / Show</span>' +
+                '<input type="text" name="subject" class="br-input" placeholder="e.g., Dune: Part Two" maxlength="80" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Release Year</span>' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + currentYear + '" />' +
+              '</label>' +
+            '</div>' +
+            '<label class="br-field">' +
+              '<span>Short Excerpt *</span>' +
+              '<input type="text" name="excerpt" class="br-input" placeholder="One or two sentences summarizing the article" required maxlength="220" />' +
+            '</label>' +
+            '<label class="br-field">' +
+              '<span>Article Body (separate paragraphs with a blank line) *</span>' +
+              '<textarea name="content" class="br-textarea" rows="6" placeholder="Write your essay or editorial feature..." required maxlength="5000"></textarea>' +
+            '</label>' +
+            '<div class="br-form-grid">' +
+              '<label class="br-field">' +
+                '<span>Tags (comma separated)</span>' +
+                '<input type="text" name="tags" class="br-input" placeholder="Sci-Fi, Directing, Sound" />' +
+              '</label>' +
+              '<label class="br-field">' +
+                '<span>Author Name *</span>' +
+                '<input type="text" name="author" class="br-input" placeholder="Maya Lin" required maxlength="50" />' +
+              '</label>' +
+            '</div>' +
+            '<div class="br-form-actions">' +
+              '<button type="button" class="br-btn br-btn--ghost" data-action="close-modal">Cancel</button>' +
+              '<button type="submit" class="br-btn br-btn--primary">Publish Article</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  NS.renderers = {
+    escapeHtml: escapeHtml,
+    renderHeader: renderHeader,
+    renderBlogsSection: renderBlogsSection,
+    renderReviewsSection: renderReviewsSection,
+    renderReadBlogModal: renderReadBlogModal,
+    renderWriteReviewModal: renderWriteReviewModal,
+    renderWriteBlogModal: renderWriteBlogModal
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = NS.renderers;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

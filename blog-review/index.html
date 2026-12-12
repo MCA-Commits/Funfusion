@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Movies &amp; TV — Blogs &amp; Reviews Module</title>
+    <link rel="stylesheet" href="./src/styles/blogs-reviews.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #0b0e14;
+        color: #f3f5f9;
+        min-height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="blogs-reviews-root"></div>
+
+    <script src="./src/data/seedData.js"></script>
+    <script src="./src/core/store.js"></script>
+    <script src="./src/components/renderers.js"></script>
+    <script src="./src/blogsReviewsModule.js"></script>
+    <script>
+      window.BlogsReviewsModule.mount('#blogs-reviews-root', {
+        eyebrow: 'Entertainment Editorial & Community',
+        title: 'Movies & TV Blogs & Reviews',
+        subtitle:
+          'Standalone Blogs & Reviews module — filter by Movies or TV Shows, read essays, post comments, and publish spoiler-safe reviews.'
+      });
+    </script>
+  </body>
+</html>

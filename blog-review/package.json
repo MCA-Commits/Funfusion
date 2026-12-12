@@ -1,0 +1,19 @@
+{
+  "name": "entertainment-blogs-reviews-module",
+  "version": "1.0.0",
+  "description": "Standalone Vanilla HTML/CSS/JS Blogs & Reviews module for a Movies & TV Shows entertainment website.",
+  "main": "src/blogsReviewsModule.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/store.test.js"
+  },
+  "keywords": [
+    "entertainment",
+    "movies",
+    "tv-shows",
+    "blogs",
+    "reviews",
+    "vanilla-js"
+  ],
+  "license": "MIT"
+}
