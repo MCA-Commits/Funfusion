@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FunFusion — Sign In</title>
+    <link rel="icon" type="image/svg+xml" href="./shared/assets/funfusion-icon.svg" />
+    <link rel="stylesheet" href="./shared/css/theme.css" />
+    <script src="./shared/js/session.js"></script>
+    <script>
+      (function () {
+        var sessionApi = window.FunFusionSession;
+        if (sessionApi && sessionApi.isAuthenticated()) {
+          sessionApi.verifyServerSession().then(function (result) {
+            if (result && result.authenticated) {
+              window.location.replace('./home/index.html');
+            } else {
+              window.location.replace('./login/index.html');
+            }
+          });
+        } else {
+          window.location.replace('./login/index.html');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <main style="min-height: 100vh; display: grid; place-items: center; padding: 24px; text-align: center;">
+      <div>
+        <h1 style="margin: 0 0 10px;">Opening FunFusion…</h1>
+        <p style="margin: 0 0 18px; color: #9aa4b8;">Redirecting to sign in.</p>
+        <a href="./login/index.html" class="ff-nav-btn ff-nav-btn--primary">Continue to Login</a>
+      </div>
+    </main>
+  </body>
+</html>

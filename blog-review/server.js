@@ -15,33 +15,87 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.ico': 'image/x-icon'
 };
 
-const server = http.createServer((req, res) => {
-  const reqPath = (req.url || '/').split('?')[0];
-  const relativePath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-  const resolvedPath = path.resolve(ROOT_DIR, relativePath);
+function sendText(res, statusCode, message, extraHeaders) {
+  res.writeHead(
+    statusCode,
+    Object.assign(
+      {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff'
+      },
+      extraHeaders || {}
+    )
+  );
+  res.end(message);
+}
 
-  if (!resolvedPath.startsWith(ROOT_DIR + path.sep) && resolvedPath !== path.join(ROOT_DIR, 'index.html')) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Forbidden');
+function handleRequest(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
     return;
   }
 
-  fs.readFile(resolvedPath, (err, content) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+  let reqPath;
+  try {
+    reqPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  } catch {
+    sendText(res, 400, 'Bad Request');
+    return;
+  }
+
+  const relativePath = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  const resolvedPath = path.resolve(ROOT_DIR, relativePath);
+
+  if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {
+    sendText(res, 403, 'Forbidden');
+    return;
+  }
+
+  fs.stat(resolvedPath, (statErr, stats) => {
+    if (statErr) {
+      sendText(res, 404, 'Not Found');
       return;
     }
 
-    const ext = path.extname(resolvedPath).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-    res.end(content);
-  });
-});
+    const filePath = stats.isDirectory() ? path.join(resolvedPath, 'index.html') : resolvedPath;
+    if (!filePath.startsWith(ROOT_DIR + path.sep)) {
+      sendText(res, 403, 'Forbidden');
+      return;
+    }
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Blogs & Reviews module running at http://127.0.0.1:${PORT}`);
-});
+    fs.readFile(filePath, (readErr, content) => {
+      if (readErr) {
+        sendText(res, 404, 'Not Found');
+        return;
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(content);
+      }
+    });
+  });
+}
+
+const server = http.createServer(handleRequest);
+
+if (require.main === module) {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`Blogs & Reviews module running at http://127.0.0.1:${PORT}`);
+  });
+}
+
+server.handleRequest = handleRequest;
+module.exports = server;

@@ -15,7 +15,7 @@
   function formatDate(isoDate) {
     if (!isoDate) return '';
     var parts = String(isoDate).split('-');
-    if (parts.length !== 3) return escapeHtml(isoDate);
+    if (parts.length !== 3) return String(isoDate);
     var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var monthIdx = parseInt(parts[1], 10) - 1;
     var monthLabel = months[monthIdx] || parts[1];
@@ -49,8 +49,8 @@
             '<p class="br-subtitle">' + escapeHtml(config.subtitle || 'In-depth cinema essays, series analyses, critic picks, and audience reviews.') + '</p>' +
           '</div>' +
           '<div class="br-header-actions">' +
-            '<button type="button" class="br-btn br-btn--ghost" data-action="open-write-blog">+ Publish Blog</button>' +
-            '<button type="button" class="br-btn br-btn--primary" data-action="open-write-review">+ Write Review</button>' +
+            '<button type="button" class="br-btn br-btn--ghost br-btn--blog" data-action="open-write-blog">Publish Blog</button>' +
+            '<button type="button" class="br-btn br-btn--primary br-btn--review" data-action="open-write-review">Write Review</button>' +
           '</div>' +
         '</div>' +
         '<div class="br-toolbar">' +
@@ -62,7 +62,7 @@
           '</nav>' +
           '<div class="br-controls">' +
             '<div class="br-search-wrap">' +
-              '<span class="br-search-icon" aria-hidden="true">⌕</span>' +
+              '<span class="br-search-icon ff-icon" aria-hidden="true"></span>' +
               '<input type="search" class="br-search-input" data-role="search-input" placeholder="Search films, shows, critics, tags..." value="' + escapeHtml(ui.searchQuery) + '" aria-label="Search blogs and reviews" />' +
             '</div>' +
             '<select class="br-select" data-role="sort-select" aria-label="Sort items">' +
@@ -130,8 +130,9 @@
           '</div>' +
           '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
           'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
+          'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '" ' +
           'aria-label="' + (isBookmarked ? 'Remove bookmark' : 'Bookmark article') + '">' +
-            (isBookmarked ? '★ Saved' : '☆ Save') +
+            (isBookmarked ? 'Saved' : 'Save') +
           '</button>' +
           '<div class="br-visual-subject">' +
             '<span class="br-visual-year">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.releaseYear) || '') + '</span>' +
@@ -163,8 +164,8 @@
               (blog.isUserCreated
                 ? '<button type="button" class="br-icon-danger" data-action="delete-blog" data-id="' + escapeHtml(blog.id) + '" title="Delete blog post">Delete</button>'
                 : '') +
-              '<button type="button" class="br-btn br-btn--sm br-btn--secondary" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
-                'Read (' + commentCount + ' 💬)' +
+              '<button type="button" class="br-btn br-btn--sm br-btn--secondary br-btn--comments" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
+                'Read (' + commentCount + ')' +
               '</button>' +
             '</div>' +
           '</div>' +
@@ -211,6 +212,7 @@
       barsHtml +=
         '<button type="button" class="br-dist-row' + (isActive ? ' br-dist-row--active' : '') + '" ' +
         'data-action="filter-rating" data-value="' + (isActive ? 'All' : String(star)) + '" ' +
+        'aria-pressed="' + (isActive ? 'true' : 'false') + '" ' +
         'title="Filter by ' + star + ' star reviews">' +
           '<span class="br-dist-label">' + star + '★</span>' +
           '<span class="br-dist-track"><span class="br-dist-fill" style="width:' + pct + '%"></span></span>' +
@@ -297,7 +299,7 @@
             '<button type="button" class="br-helpful-btn' + (isHelpful ? ' br-helpful-btn--active' : '') + '" ' +
             'data-action="toggle-helpful" data-id="' + escapeHtml(review.id) + '" ' +
             'aria-pressed="' + (isHelpful ? 'true' : 'false') + '">' +
-              '▲ Helpful (' + escapeHtml(review.helpfulCount || 0) + ')' +
+              'Helpful (' + escapeHtml(review.helpfulCount || 0) + ')' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -377,10 +379,11 @@
             '</div>' +
             '<div class="br-modal-header-actions">' +
               '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
-              'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '">' +
-                (isBookmarked ? '★ Saved' : '☆ Save') +
+              'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
+              'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '">' +
+                (isBookmarked ? 'Saved' : 'Save') +
               '</button>' +
-              '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+              '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
             '</div>' +
           '</div>' +
           '<div class="br-modal-scroll">' +
@@ -419,31 +422,38 @@
     );
   }
 
-  function renderWriteReviewModal() {
+  function renderWriteReviewModal(prefill) {
+    var draft = prefill || {};
     var currentYear = new Date().getFullYear();
+    var mediaTitle = draft.mediaTitle ? String(draft.mediaTitle) : '';
+    var mediaType = draft.mediaType === 'TV Shows' ? 'TV Shows' : 'Movies';
+    var rawYear = Number(draft.releaseYear);
+    var releaseYear = rawYear >= 1900 && rawYear <= 2035 ? Math.round(rawYear) : currentYear;
+    var reviewerName = draft.reviewerName ? String(draft.reviewerName) : '';
+
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
           '<div class="br-modal-header">' +
             '<h2 id="br-write-review-title" class="br-modal-title">Write a Movie or TV Review</h2>' +
-            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+            '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-review">' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Movie or TV Show Title *</span>' +
-                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" required maxlength="100" />' +
+                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" value="' + escapeHtml(mediaTitle) + '" required maxlength="100" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Category *</span>' +
                 '<select name="mediaType" class="br-select">' +
-                  '<option value="Movies">Movies</option>' +
-                  '<option value="TV Shows">TV Shows</option>' +
+                  '<option value="Movies"' + (mediaType === 'Movies' ? ' selected' : '') + '>Movies</option>' +
+                  '<option value="TV Shows"' + (mediaType === 'TV Shows' ? ' selected' : '') + '>TV Shows</option>' +
                 '</select>' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Release Year</span>' +
-                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + currentYear + '" />' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(releaseYear) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Rating (1–5 Stars) *</span>' +
@@ -475,7 +485,7 @@
               '</label>' +
               '<label class="br-field">' +
                 '<span>Your Name *</span>' +
-                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" required maxlength="50" />' +
+                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" value="' + escapeHtml(reviewerName) + '" required maxlength="50" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Reviewer Role</span>' +
@@ -506,7 +516,7 @@
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-blog-title">' +
           '<div class="br-modal-header">' +
             '<h2 id="br-write-blog-title" class="br-modal-title">Publish Editorial Blog</h2>' +
-            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+            '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-blog">' +
             '<label class="br-field">' +
