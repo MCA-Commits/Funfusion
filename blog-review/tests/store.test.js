@@ -119,13 +119,128 @@ const recoveredStore = createStore({ initialData: seedData, storageKey: 'corrupt
 const recoveredState = recoveredStore.getState();
 assert(Array.isArray(recoveredState.persisted.bookmarkedBlogIds), 'bookmarkedBlogIds must normalize to array');
 assert(Array.isArray(recoveredState.persisted.helpfulReviewIds), 'helpfulReviewIds must normalize to array');
+assert(Array.isArray(recoveredState.persisted.likedBlogIds), 'likedBlogIds must normalize to array');
 global.window = originalWindow;
 
 // Test 8: XSS escaping in renderers
 const escaped = renderers.escapeHtml('<script>alert("xss")</script>');
 assert(!escaped.includes('<script>'), 'escapeHtml must neutralize script tags');
 
-// Test 9: Reset restores defaults
+// Test 9: Blog likes, popular sort, tag/subcategory filters, edit blog & comment deletion
+store.resetAll();
+const editableBlog = store.addBlog({
+  title: 'Original Essay Title',
+  category: 'Movies',
+  subCategory: 'Deep Dive',
+  subject: 'Dune: Part Two',
+  excerpt: 'Initial excerpt.',
+  content: 'First paragraph.\n\nSecond paragraph.',
+  tags: ['Sci-Fi', 'Soundscape'],
+  author: 'Editor One'
+});
+assert(editableBlog && editableBlog.likeCount === 0, 'New blog should initialize likeCount to 0');
+
+store.toggleBlogLike(editableBlog.id);
+assert(store.isBlogLiked(editableBlog.id) === true, 'Blog like should toggle on');
+assert(store.getBlogById(editableBlog.id).likeCount === 1, 'Blog likeCount should increment');
+
+store.setUi({ sortBy: 'popular' });
+assert(store.getFilteredBlogs()[0].id === editableBlog.id, 'Popular sort should rank liked blog first');
+store.setUi({ sortBy: 'latest' });
+
+const updatedBlog = store.updateBlog(editableBlog.id, {
+  title: 'Updated Essay Title',
+  category: 'TV Shows',
+  subCategory: 'Analysis',
+  subject: 'Severance',
+  excerpt: 'Updated excerpt.',
+  content: 'Updated single paragraph.',
+  tags: ['Mystery', 'Design'],
+  author: 'Editor Two'
+});
+assert(updatedBlog && updatedBlog.title === 'Updated Essay Title', 'updateBlog should update title');
+assert(updatedBlog.category === 'TV Shows', 'updateBlog should update category');
+assert(Boolean(updatedBlog.updatedAt), 'updateBlog should record updatedAt');
+
+store.setUi({ subCategoryFilter: 'Analysis', tagFilter: 'Mystery' });
+assert(
+  store.getFilteredBlogs().some((b) => b.id === editableBlog.id),
+  'subCategoryFilter and tagFilter should match updated blog'
+);
+store.setUi({ subCategoryFilter: 'All', tagFilter: 'All' });
+
+const userComment = store.addBlogComment(editableBlog.id, 'Commenter', 'Nice edit!');
+assert(userComment && userComment.isUserCreated === true, 'New comment should be marked isUserCreated');
+store.deleteBlogComment(editableBlog.id, userComment.id);
+assert(store.getBlogById(editableBlog.id).comments.length === 0, 'deleteBlogComment should remove comment');
+
+// Test 10: Edit review, spoilerFreeOnly filter & extended stats
+const editableReview = store.addReview({
+  mediaTitle: 'Test Show',
+  mediaType: 'TV Shows',
+  releaseYear: 2025,
+  rating: 3,
+  headline: 'Initial headline',
+  body: 'Initial body',
+  pros: ['Acting'],
+  cons: ['Pacing'],
+  reviewerName: 'Reviewer A',
+  reviewerType: 'Audience',
+  containsSpoiler: true
+});
+const updatedReview = store.updateReview(editableReview.id, {
+  mediaTitle: 'Test Show S2',
+  mediaType: 'TV Shows',
+  releaseYear: 2026,
+  rating: 5,
+  headline: 'Updated headline',
+  body: 'Updated body',
+  pros: ['Acting', 'Finale'],
+  cons: [],
+  reviewerName: 'Reviewer A',
+  reviewerType: 'Critic',
+  containsSpoiler: true
+});
+assert(updatedReview && updatedReview.rating === 5, 'updateReview should update rating');
+assert(Boolean(updatedReview.updatedAt), 'updateReview should set updatedAt');
+
+store.setUi({ spoilerFreeOnly: true });
+assert(
+  store.getFilteredReviews().every((r) => !r.containsSpoiler),
+  'spoilerFreeOnly should exclude spoiler-marked reviews'
+);
+store.setUi({ spoilerFreeOnly: false });
+
+const extStats = store.getReviewStats();
+assert(extStats.criticAverage !== null && extStats.audienceAverage !== null, 'Stats should compute critic and audience averages');
+assert(extStats.spoilerCount >= 1, 'Stats should count spoiler reviews');
+assert(store.getAllTags().length >= 3, 'getAllTags should collect unique tags');
+
+const related = store.getRelatedForBlog('blog-dune-soundscape');
+assert(related && Array.isArray(related.blogs) && Array.isArray(related.reviews), 'getRelatedForBlog should return blogs and reviews');
+assert(related.reviews.some((r) => r.mediaTitle.includes('Dune')), 'Related reviews for Dune blog should include Dune review');
+
+// Test 11: Renderer output checks for new UI controls
+const editReviewModalHtml = renderers.renderWriteReviewModal(updatedReview, 'DefaultUser');
+assert(editReviewModalHtml.includes('Edit Your Review'), 'Edit review modal should show Edit title');
+assert(editReviewModalHtml.includes('data-role="star-picker"'), 'Review modal should render interactive star picker');
+
+const editBlogModalHtml = renderers.renderWriteBlogModal(updatedBlog, 'DefaultUser');
+assert(editBlogModalHtml.includes('Edit Editorial Blog'), 'Edit blog modal should show Edit title');
+assert(editBlogModalHtml.includes('data-role="blog-read-preview"'), 'Blog modal should render read-time preview');
+
+const readBlogModalHtml = renderers.renderReadBlogModal(
+  store.getBlogById('blog-dune-soundscape'),
+  false,
+  false,
+  related,
+  'SignedInUser'
+);
+assert(readBlogModalHtml.includes('data-role="read-progress-bar"'), 'Article modal should include reading progress bar');
+assert(readBlogModalHtml.includes('Continue Exploring'), 'Article modal should include related items');
+assert(readBlogModalHtml.includes('value="SignedInUser"'), 'Comment box should pre-fill defaultAuthor');
+
+// Test 12: Reset restores defaults
 store.resetAll();
 assert(store.getFilteredBlogs().length === seedData.blogs.length, 'Reset should restore blog count');
 assert(store.getFilteredReviews().length === seedData.reviews.length, 'Reset should restore review count');
