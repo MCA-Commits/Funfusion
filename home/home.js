@@ -420,6 +420,23 @@
       '</div>';
   }
 
+  function getRelatedTitles(item) {
+    return allItems
+      .filter(function (entry) { return entry.id !== item.id; })
+      .map(function (entry) {
+        var score = 0;
+        if (entry.genre === item.genre) score += 3;
+        if (entry.language && entry.language === item.language) score += 2;
+        if (entry.type === item.type) score += 1;
+        return { entry: entry, score: score };
+      })
+      .sort(function (a, b) {
+        return b.score - a.score || b.entry.rating - a.entry.rating;
+      })
+      .slice(0, 3)
+      .map(function (x) { return x.entry; });
+  }
+
   function renderDetailModal() {
     if (!modalRootEl) return;
     if (!state.activeDetailId) {
@@ -459,6 +476,31 @@
       })
       .join('');
 
+    var relatedItems = getRelatedTitles(item);
+    var relatedHtml = relatedItems.length
+      ? '<section class="hf-detail-related" aria-label="Related videos and titles">' +
+          '<h3 class="hf-detail-related-heading">Related Videos &amp; Picks</h3>' +
+          '<div class="hf-detail-related-grid">' +
+            relatedItems
+              .map(function (rel) {
+                return (
+                  '<div class="hf-detail-related-card">' +
+                    '<button type="button" class="hf-detail-related-thumb" data-hf-action="play-video" data-id="' + escapeHtml(rel.id) + '" aria-label="Play ' + escapeHtml(rel.title) + '">' +
+                      catalogApi.renderPosterVisual(rel) +
+                      '<span class="ff-related-play-pill" aria-hidden="true">▶</span>' +
+                    '</button>' +
+                    '<div class="hf-detail-related-body">' +
+                      '<span class="hf-detail-related-meta">' + escapeHtml(rel.type) + ' · ★ ' + escapeHtml(rel.rating.toFixed(1)) + '</span>' +
+                      '<button type="button" class="hf-detail-related-title" data-hf-action="open-detail" data-id="' + escapeHtml(rel.id) + '">' + escapeHtml(rel.title) + '</button>' +
+                    '</div>' +
+                  '</div>'
+                );
+              })
+              .join('') +
+          '</div>' +
+        '</section>'
+      : '';
+
     modalRootEl.innerHTML =
       '<div class="hf-modal-backdrop" data-hf-action="close-modal-backdrop">' +
         '<div class="hf-modal" role="dialog" aria-modal="true" aria-labelledby="hfModalTitle">' +
@@ -497,6 +539,7 @@
               '<a href="' + escapeHtml(reviewsHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next">Read Reviews</a>' +
               (item.blogId ? '<a href="' + escapeHtml(essayHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next">Related Essay</a>' : '') +
             '</div>' +
+            relatedHtml +
           '</div>' +
         '</div>' +
       '</div>';

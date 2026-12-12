@@ -341,6 +341,59 @@
     activeSession = null;
   }
 
+  function getRelatedItems(item) {
+    if (!global.FunFusionCatalog || typeof global.FunFusionCatalog.getAll !== 'function') return [];
+    return global.FunFusionCatalog.getAll()
+      .filter(function (entry) { return entry.id !== item.id; })
+      .map(function (entry) {
+        var score = 0;
+        if (entry.genre === item.genre) score += 3;
+        if (entry.language && entry.language === item.language) score += 2;
+        if (entry.type === item.type) score += 1;
+        return { entry: entry, score: score };
+      })
+      .sort(function (a, b) {
+        return b.score - a.score || b.entry.rating - a.entry.rating;
+      })
+      .slice(0, 3)
+      .map(function (x) { return x.entry; });
+  }
+
+  function buildRelatedVideosHtml(item) {
+    var related = getRelatedItems(item);
+    if (!related.length) return '';
+    var renderPoster = global.FunFusionCatalog && typeof global.FunFusionCatalog.renderPosterVisual === 'function'
+      ? global.FunFusionCatalog.renderPosterVisual
+      : null;
+
+    var cardsHtml = related.map(function (rel) {
+      var palette = rel.palette || { from: '#121723', via: '#1e293b', accent: '#f20c18' };
+      var posterHtml = renderPoster
+        ? renderPoster(rel)
+        : '<div class="ff-poster-art" style="background:linear-gradient(145deg,' + escapeHtml(palette.from) + ',' + escapeHtml(palette.via) + ');"><div class="ff-poster-title-overlay"><span class="ff-poster-wordmark">' + escapeHtml(rel.title) + '</span></div></div>';
+
+      return (
+        '<button type="button" class="ff-related-card" data-ff-player="play-related" data-id="' + escapeHtml(rel.id) + '">' +
+          '<div class="ff-related-thumb">' +
+            posterHtml +
+            '<span class="ff-related-play-pill" aria-hidden="true">▶</span>' +
+          '</div>' +
+          '<div class="ff-related-info">' +
+            '<span class="ff-related-meta">' + escapeHtml(rel.type) + ' · ' + escapeHtml(rel.genre) + ' · ★ ' + escapeHtml(rel.rating.toFixed(1)) + '</span>' +
+            '<span class="ff-related-title">' + escapeHtml(rel.title) + '</span>' +
+          '</div>' +
+        '</button>'
+      );
+    }).join('');
+
+    return (
+      '<section class="ff-player-related" aria-label="Related videos">' +
+        '<div class="ff-player-related-head">Related Videos &amp; Previews</div>' +
+        '<div class="ff-player-related-grid">' + cardsHtml + '</div>' +
+      '</section>'
+    );
+  }
+
   function open(item) {
     if (!item || typeof document === 'undefined') return;
     stopActivePlayback();
@@ -393,6 +446,7 @@
         '<details class="ff-player-transcript"><summary>View Video Transcript</summary>' +
           '<div id="ffPlayerTranscriptBody" class="ff-player-transcript-body">' + buildTranscriptHtml(item, initialLang) + '</div>' +
         '</details>' +
+        buildRelatedVideosHtml(item) +
       '</div>';
 
     var videoEl = dialog.querySelector('#ffPlayerVideo');
@@ -553,6 +607,12 @@
         state.lastSpokenChapter = -1;
         syncPlaybackState(true);
         syncChapters();
+      } else if (action === 'play-related') {
+        var relId = btn.getAttribute('data-id');
+        var relItem = relId && global.FunFusionCatalog && typeof global.FunFusionCatalog.getById === 'function'
+          ? global.FunFusionCatalog.getById(relId)
+          : null;
+        if (relItem) open(relItem);
       }
     });
 

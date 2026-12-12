@@ -70,7 +70,7 @@
       var authHtml = session
         ? '<div class="ff-user-chip" title="Signed in via ' + escapeHtml(session.provider) + '">' +
             '<span class="ff-user-avatar" aria-hidden="true">' + escapeHtml(displayName.charAt(0).toUpperCase()) + '</span>' +
-            '<span>' + escapeHtml(displayName) + '</span>' +
+            '<span class="ff-user-name">' + escapeHtml(displayName) + '</span>' +
           '</div>' +
           '<button type="button" class="ff-nav-btn ff-nav-btn--ghost ff-nav-btn--signout" data-ff-action="signout">Sign Out</button>'
         : '<a href="' + escapeHtml(loginUrl) + '" class="ff-nav-btn ff-nav-btn--primary">Sign In</a>';
@@ -82,7 +82,7 @@
             '<span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
           '</a>' +
           '<button type="button" class="ff-nav-toggle ff-icon" data-ff-action="toggle-menu" aria-expanded="false" aria-controls="ff-primary-menu" aria-label="Toggle navigation"></button>' +
-          '<div class="ff-nav-menu" id="ff-primary-menu">' +
+          '<div class="ff-nav-menu" id="ff-primary-menu"><div class="ff-nav-menu-inner">' +
             '<nav aria-label="Primary navigation"><ul class="ff-nav-links">' +
               '<li><a href="' + escapeHtml(homeUrl) + '" class="ff-nav-link ff-nav-link--home' + (activePage === 'home' ? ' is-active' : '') + '">Home</a></li>' +
               '<li><a href="' + escapeHtml(catalogUrl) + '" class="ff-nav-link ff-nav-link--catalog">Explore Catalog</a></li>' +
@@ -92,7 +92,7 @@
               '</a></li>' +
             '</ul></nav>' +
             '<div class="ff-nav-actions">' + authHtml + '</div>' +
-          '</div>' +
+          '</div></div>' +
         '</div></header>';
     }
 

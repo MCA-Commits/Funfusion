@@ -7,7 +7,7 @@ body.wl-vault-body {
 }
 
 .wl-page {
-  max-width: 1240px;
+  max-width: min(1560px, 96vw);
   margin: 0 auto;
   padding: 28px 20px 52px;
 }
@@ -34,6 +34,11 @@ body.wl-vault-body {
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
+}
+
+.wl-header-top > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wl-eyebrow {
@@ -381,8 +386,28 @@ body.wl-vault-body {
 /* Unique Vault Bento Grid & Animated Cards */
 .wl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 20px;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .wl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .wl-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (min-width: 1441px) {
+  .wl-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .wl-card {
@@ -422,7 +447,9 @@ body.wl-vault-body {
 
 .wl-poster-wrap {
   position: relative;
-  height: 176px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 200px;
   overflow: hidden;
 }
 
@@ -732,16 +759,20 @@ body.wl-vault-body {
 }
 
 @media (max-width: 640px) {
-  .wl-page { padding: 18px 14px 36px; }
-  .wl-header { padding: 18px 16px; border-radius: 18px; }
-  .wl-stats-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 8px; }
-  .wl-stat-pill { padding: 8px 10px; font-size: 0.78rem; text-align: center; display: flex; flex-direction: column; gap: 2px; }
-  .wl-stat-pill strong { margin-left: 0; font-size: 1rem; }
-  .wl-tabs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-radius: 16px; }
-  .wl-tab { justify-content: space-between; min-height: 40px; padding: 8px 12px; font-size: 0.82rem; }
+  .wl-page { max-width: 100%; padding: 14px 12px 32px; }
+  .wl-header { padding: 16px 14px; border-radius: 18px; }
+  .wl-stats-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; }
+  .wl-stat-pill { padding: 8px 6px; font-size: 0.72rem; text-align: center; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .wl-stat-pill strong { margin-left: 0; font-size: 0.96rem; }
+  .wl-tabs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; border-radius: 16px; }
+  .wl-tab { justify-content: space-between; min-height: 40px; min-width: 0; padding: 7px 10px; font-size: 0.78rem; gap: 4px; }
   .wl-controls { width: 100%; }
   .wl-search, .wl-select { width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
   .wl-util-btn, .wl-pill { min-height: 36px; }
-  .wl-poster-wrap { height: 155px; }
-  .wl-action-btn { min-height: 38px; padding: 7px 11px; }
+  .wl-action-btn { min-height: 38px; padding: 7px 10px; flex: 1 1 auto; justify-content: center; }
+}
+
+@media (max-width: 420px) {
+  .wl-utility-actions { width: 100%; }
+  .wl-util-btn { flex: 1 1 auto; justify-content: center; }
 }
