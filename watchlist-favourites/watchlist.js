@@ -22,7 +22,8 @@
     sortBy: 'default', // 'default' | 'rated' | 'newest' | 'title'
     search: '',
     confirmClear: false,
-    pickedId: null
+    pickedId: null,
+    hasRendered: false
   };
 
   function getSavedIdsForTab(savedState, tab) {
@@ -204,7 +205,7 @@
     var bodyHtml;
     if (items.length) {
       bodyHtml =
-        '<div class="wl-grid">' +
+        '<div class="wl-grid' + (preserveSearchFocus ? '' : ' is-animated') + '">' +
           items.map(function (item) { return renderCard(item, savedState); }).join('') +
         '</div>';
     } else {
@@ -234,19 +235,31 @@
         : '<button type="button" class="wl-clear-btn" data-wl-action="request-clear">Clear All Saved</button>';
     }
 
+    var watchedPct = counts.totalUnique ? Math.round((counts.watched / counts.totalUnique) * 100) : 0;
+
+    var isInitialRender = !state.hasRendered;
+    state.hasRendered = true;
+
     rootEl.innerHTML =
-      '<section class="wl-header">' +
+      '<section class="wl-header' + (isInitialRender ? ' is-animated' : '') + '">' +
         '<div class="wl-header-top">' +
           '<div>' +
-            '<span class="wl-eyebrow">Personal Entertainment Library</span>' +
+            '<span class="wl-eyebrow">Private Cinema Vault · Unique Collection</span>' +
             '<h1 class="wl-title">Watchlist &amp; Favourites</h1>' +
-            '<p class="wl-subtitle">Organize movies and series to watch next, star your all-time favourites, and track what you have finished.</p>' +
+            '<p class="wl-subtitle">Curate your personal screening queue, spotlight all-time favourites, and track every completed watch.</p>' +
           '</div>' +
           '<div class="wl-stats-strip">' +
             '<span class="wl-stat-pill wl-stat-pill--watchlist">Watchlist <strong>' + counts.watchlist + '</strong></span>' +
             '<span class="wl-stat-pill wl-stat-pill--fav">Favourites <strong>' + counts.favourites + '</strong></span>' +
             '<span class="wl-stat-pill wl-stat-pill--watched">Watched <strong>' + counts.watched + '</strong></span>' +
           '</div>' +
+        '</div>' +
+        '<div class="wl-progress-wrap" aria-label="Library watch completion">' +
+          '<div class="wl-progress-meta">' +
+            '<span>Screening Progress</span>' +
+            '<strong>' + counts.watched + ' / ' + counts.totalUnique + ' watched (' + watchedPct + '%)</strong>' +
+          '</div>' +
+          '<div class="wl-progress-track"><span class="wl-progress-fill" style="transform: scaleX(' + (watchedPct / 100) + ')"></span></div>' +
         '</div>' +
         '<div class="wl-toolbar">' +
           '<div class="wl-tabs" role="tablist" aria-label="Collection tabs">' + tabsHtml + '</div>' +
@@ -277,6 +290,13 @@
         '</div>' +
       '</section>' +
       bodyHtml;
+
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' &&
+        !CSS.supports('animation-delay: calc(sibling-index() * 0.1s)')) {
+      rootEl.querySelectorAll('.wl-grid > .wl-card').forEach(function (card, idx) {
+        card.style.setProperty('--sibling-index', idx + 1);
+      });
+    }
 
     if (wasSearchFocused) {
       var input = document.getElementById('wlSearchInput');
