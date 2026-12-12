@@ -5,6 +5,7 @@
   var watchlistApi = window.FunFusionWatchlist;
   var navbarApi = window.FunFusionNavbar;
   var uiApi = window.FunFusionUI;
+  var playerApi = window.FunFusionPlayer;
   var rootEl = document.getElementById('watchlistRoot');
 
   if (navbarApi) {
@@ -84,11 +85,13 @@
             (isPicked ? '<span class="wl-badge wl-badge--picked">Tonight’s Pick</span>' : '') +
           '</div>' +
           catalogApi.renderPosterVisual(item) +
+          '<button type="button" class="ff-poster-play-trigger" data-wl-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
         '</div>' +
         '<div class="wl-card-body">' +
           '<div class="wl-card-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
           '<p class="wl-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
           '<div class="wl-card-actions">' +
+            '<button type="button" class="wl-action-btn wl-action-btn--play" data-wl-action="play-video" data-id="' + escapeHtml(item.id) + '">Play</button>' +
             '<button type="button" class="wl-action-btn wl-action-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-wl-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
               'Watchlist' +
             '</button>' +
@@ -508,6 +511,11 @@
         }
         break;
       }
+      case 'play-video':
+        if (item && playerApi && typeof playerApi.open === 'function') {
+          playerApi.open(item);
+        }
+        break;
       case 'export-json':
         exportWatchlistJson();
         break;

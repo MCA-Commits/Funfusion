@@ -404,6 +404,7 @@
   z-index: 3;
   display: flex;
   gap: 6px;
+  pointer-events: none;
 }
 
 .wl-badge {
@@ -492,6 +493,20 @@
   background: rgba(20, 184, 166, 0.16);
   color: #5eead4;
   border-color: rgba(20, 184, 166, 0.45);
+}
+
+.wl-action-btn--play {
+  --icon-start: var(--icon-play);
+  --icon-style-color: #ffffff;
+  background: linear-gradient(180deg var(--ff-in-oklab), #ff2632 0%, var(--ff-red) 100%);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.wl-action-btn--play:hover {
+  background: var(--ff-red-hover);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .wl-action-btn--watchlist {

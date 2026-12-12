@@ -6,6 +6,7 @@
   var sessionApi = window.FunFusionSession;
   var navbarApi = window.FunFusionNavbar;
   var uiApi = window.FunFusionUI;
+  var playerApi = window.FunFusionPlayer;
 
   if (navbarApi) {
     navbarApi.mount({ basePath: '..', activePage: 'home' });
@@ -162,6 +163,7 @@
           '<span class="hf-pill-badge hf-pill-badge--gold">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
         '</div>' +
         catalogApi.renderPosterVisual(item) +
+        '<button type="button" class="ff-poster-play-trigger" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
         '<a href="../login/assets/poster-collage.jpg" target="_blank" rel="noopener" class="hf-spotlight-collage" title="FunFusion Originals Poster Collage">' +
           '<img src="../login/assets/poster-collage.jpg" alt="FunFusion Originals movie poster collage" />' +
         '</a>' +
@@ -170,7 +172,8 @@
         '<div class="hf-spotlight-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
         '<p class="hf-spotlight-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
         '<div class="hf-spotlight-actions">' +
-          '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '">Inspect Title</button>' +
+          '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '">Play Video</button>' +
+          '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '">Details</button>' +
           '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
             (inWatchlist ? 'In Watchlist' : 'Watchlist') +
           '</button>' +
@@ -334,6 +337,7 @@
                 '<span class="hf-pill-badge hf-pill-badge--gold">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
               '</div>' +
               catalogApi.renderPosterVisual(item) +
+              '<button type="button" class="ff-poster-play-trigger" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
             '</div>' +
             '<div class="hf-card-body">' +
               '<div class="hf-card-meta">' +
@@ -342,8 +346,9 @@
               '</div>' +
               '<p class="hf-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
               '<div class="hf-card-actions">' +
+                '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '">Play</button>' +
                 '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
-                  (inWatchlist ? 'Watchlist' : 'Watchlist') +
+                  'Watchlist' +
                 '</button>' +
                 '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav ff-icon hf-btn--fav-only' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="Toggle favourite for ' + escapeHtml(item.title) + '"></button>' +
                 '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '" style="margin-left:auto;">Details</button>' +
@@ -460,6 +465,7 @@
           '<div class="hf-modal-hero">' +
             '<button type="button" class="hf-modal-close ff-icon" data-hf-action="close-modal" aria-label="Close title details"></button>' +
             catalogApi.renderPosterVisual(item) +
+            '<button type="button" class="ff-poster-play-trigger" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
           '</div>' +
           '<div class="hf-modal-body">' +
             '<h2 id="hfModalTitle" style="margin:0; font-size:1.5rem;">' + escapeHtml(item.title) + '</h2>' +
@@ -476,7 +482,8 @@
             '</div>' +
             '<div class="hf-tag-list">' + tagsHtml + '</div>' +
             '<div class="hf-card-actions">' +
-              '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
+              '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '">Play Video</button>' +
+              '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
                 (inWatchlist ? 'In Watchlist' : 'Add to Watchlist') +
               '</button>' +
               '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm is-fav hf-btn--fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '">' +
@@ -597,6 +604,17 @@
               renderAll(false);
             }
           });
+        }
+        break;
+      }
+      case 'play-video': {
+        var playItem = catalogApi.getById(id);
+        if (playItem && playerApi && typeof playerApi.open === 'function') {
+          if (state.activeDetailId) {
+            state.activeDetailId = null;
+            renderDetailModal();
+          }
+          playerApi.open(playItem);
         }
         break;
       }
