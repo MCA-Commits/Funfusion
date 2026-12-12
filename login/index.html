@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FunFusion — Sign In &amp; Sign Up</title>
+  <link rel="icon" type="image/svg+xml" href="../shared/assets/funfusion-icon.svg" />
   <style>html.ff-auth-pending { visibility: hidden; }</style>
   <script src="../shared/js/session.js"></script>
   <script>
@@ -45,8 +46,23 @@
           <header class="auth-header">
             <div class="brand-logo" aria-label="FunFusion">
               <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="#ffffff">
-                  <polygon points="7,5 19,12 7,19" />
+                <svg viewBox="0 0 64 64" fill="none">
+                  <defs>
+                    <linearGradient id="ff-login-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#ff2e3a" />
+                      <stop offset="52%" stop-color="#f20c18" />
+                      <stop offset="100%" stop-color="#9e0712" />
+                    </linearGradient>
+                    <linearGradient id="ff-login-gold" x1="34" y1="12" x2="52" y2="30" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#fde68a" />
+                      <stop offset="100%" stop-color="#f59e0b" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#ff-login-bg)" />
+                  <rect x="4" y="4" width="56" height="56" rx="15" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" />
+                  <path d="M17 21.5A17.5 17.5 0 0 1 39.5 16.2M47 42.5A17.5 17.5 0 0 1 24.5 47.8" stroke="#ffffff" stroke-opacity="0.38" stroke-width="2.6" stroke-linecap="round" />
+                  <path d="M23.5 19.8c0-1.9 2.08-3.07 3.7-2.08l19.9 12.2a2.44 2.44 0 0 1 0 4.16l-19.9 12.2c-1.62.99-3.7-.18-3.7-2.08V19.8Z" fill="#ffffff" />
+                  <path d="M47.5 12.5 49.2 16.8 53.5 18.5 49.2 20.2 47.5 24.5 45.8 20.2 41.5 18.5 45.8 16.8 47.5 12.5Z" fill="url(#ff-login-gold)" />
                 </svg>
               </span>
               <span>Fun<span class="brand-accent">Fusion</span></span>

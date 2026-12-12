@@ -170,12 +170,12 @@
         '<div class="hf-spotlight-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
         '<p class="hf-spotlight-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
         '<div class="hf-spotlight-actions">' +
-          '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '">Inspect Title</button>' +
-          '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
-            (inWatchlist ? '✓ In Watchlist' : '+ Watchlist') +
+          '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '">Inspect Title</button>' +
+          '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
+            (inWatchlist ? 'In Watchlist' : 'Watchlist') +
           '</button>' +
-          '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-label="Toggle favourite">' +
-            (isFav ? '♥ Favourited' : '♡ Favourite') +
+          '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav hf-btn--fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-label="Toggle favourite">' +
+            (isFav ? 'Favourited' : 'Favourite') +
           '</button>' +
         '</div>' +
         '<div class="hf-spotlight-dots">' +
@@ -185,7 +185,7 @@
               (state.spotlightPaused ? '▶ Play' : '⏸ Pause') +
             '</button>' +
             '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="prev-spotlight" aria-label="Previous spotlight pick">←</button>' +
-            '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="next-spotlight" aria-label="Next spotlight pick">Next →</button>' +
+            '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next" data-hf-action="next-spotlight" aria-label="Next spotlight pick">Next</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -199,25 +199,25 @@
 
     modulesEl.innerHTML =
       '<a href="#catalog" class="hf-module-card">' +
-        '<span class="hf-module-icon" aria-hidden="true">🎬</span>' +
+        '<span class="hf-module-icon ff-icon hf-module-icon--catalog" aria-hidden="true"></span>' +
         '<h3>Curated Movie &amp; TV Catalog</h3>' +
         '<p>Filter ' + allItems.length + ' featured movies and series across Sci-Fi, Thriller, Action, Crime, and Drama.</p>' +
         '<span class="hf-module-cta">Browse titles ↓</span>' +
       '</a>' +
       '<a href="../blog-review/index.html" class="hf-module-card hf-module-card--gold">' +
-        '<span class="hf-module-icon" aria-hidden="true">✍</span>' +
+        '<span class="hf-module-icon ff-icon hf-module-icon--editorial" aria-hidden="true"></span>' +
         '<h3>Editorial Blogs &amp; Reviews</h3>' +
         '<p>Explore ' + brData.blogs.length + ' cinema essays and ' + brData.reviews.length + ' spoiler-safe critic &amp; audience reviews.</p>' +
         '<span class="hf-module-cta">Open Blogs &amp; Reviews →</span>' +
       '</a>' +
       '<a href="../watchlist-favourites/index.html" class="hf-module-card hf-module-card--teal">' +
-        '<span class="hf-module-icon" aria-hidden="true">★</span>' +
+        '<span class="hf-module-icon ff-icon hf-module-icon--watchlist" aria-hidden="true"></span>' +
         '<h3>Watchlist &amp; Favourites</h3>' +
         '<p>Manage your personal queue (' + counts.totalUnique + ' saved) across Watchlist, Favourites, and Watched lists.</p>' +
         '<span class="hf-module-cta">View saved library →</span>' +
       '</a>' +
       '<button type="button" class="hf-module-card hf-module-card--violet" data-hf-action="signout" style="text-align:left; cursor:pointer; font-family:inherit; color:inherit;">' +
-        '<span class="hf-module-icon" aria-hidden="true">👤</span>' +
+        '<span class="hf-module-icon ff-icon hf-module-icon--account" aria-hidden="true"></span>' +
         '<h3>Member Session</h3>' +
         '<p>' + (session ? 'Signed in as ' + escapeHtml(sessionApi.getDisplayName(session)) + ' via ' + escapeHtml(session.provider) + '.' : 'Authenticated FunFusion member session active.') + '</p>' +
         '<span class="hf-module-cta">Sign out of account →</span>' +
@@ -342,13 +342,11 @@
               '</div>' +
               '<p class="hf-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
               '<div class="hf-card-actions">' +
-                '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
-                  (inWatchlist ? '✓ Watchlist' : '+ Watchlist') +
+                '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
+                  (inWatchlist ? 'Watchlist' : 'Watchlist') +
                 '</button>' +
-                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="Toggle favourite for ' + escapeHtml(item.title) + '">' +
-                  (isFav ? '♥' : '♡') +
-                '</button>' +
-                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '" style="margin-left:auto;">Details →</button>' +
+                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm is-fav ff-icon hf-btn--fav-only' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="Toggle favourite for ' + escapeHtml(item.title) + '"></button>' +
+                '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '" style="margin-left:auto;">Details</button>' +
               '</div>' +
             '</div>' +
           '</article>'
@@ -460,7 +458,7 @@
       '<div class="hf-modal-backdrop" data-hf-action="close-modal-backdrop">' +
         '<div class="hf-modal" role="dialog" aria-modal="true" aria-labelledby="hfModalTitle">' +
           '<div class="hf-modal-hero">' +
-            '<button type="button" class="hf-modal-close" data-hf-action="close-modal" aria-label="Close title details">✕</button>' +
+            '<button type="button" class="hf-modal-close ff-icon" data-hf-action="close-modal" aria-label="Close title details"></button>' +
             catalogApi.renderPosterVisual(item) +
           '</div>' +
           '<div class="hf-modal-body">' +
@@ -478,18 +476,18 @@
             '</div>' +
             '<div class="hf-tag-list">' + tagsHtml + '</div>' +
             '<div class="hf-card-actions">' +
-              '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
-                (inWatchlist ? '✓ In Watchlist' : '+ Add to Watchlist') +
+              '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
+                (inWatchlist ? 'In Watchlist' : 'Add to Watchlist') +
               '</button>' +
-              '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm is-fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '">' +
-                (isFav ? '♥ Favourited' : '♡ Favourite') +
+              '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm is-fav hf-btn--fav' + (isFav ? ' is-active' : '') + '" data-hf-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '">' +
+                (isFav ? 'Favourited' : 'Favourite') +
               '</button>' +
-              '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm' + (isWatched ? ' is-active' : '') + '" data-hf-action="toggle-watched" data-id="' + escapeHtml(item.id) + '">' +
-                (isWatched ? '✓ Watched' : 'Mark Watched') +
+              '<button type="button" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--watched' + (isWatched ? ' is-active' : '') + '" data-hf-action="toggle-watched" data-id="' + escapeHtml(item.id) + '">' +
+                (isWatched ? 'Watched' : 'Mark Watched') +
               '</button>' +
-              '<a href="' + escapeHtml(writeReviewHref) + '" class="hf-btn hf-btn--secondary hf-btn--sm">✍ Write Review</a>' +
-              '<a href="' + escapeHtml(reviewsHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Read Reviews →</a>' +
-              (item.blogId ? '<a href="' + escapeHtml(essayHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm">Related Essay →</a>' : '') +
+              '<a href="' + escapeHtml(writeReviewHref) + '" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--write">Write Review</a>' +
+              '<a href="' + escapeHtml(reviewsHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next">Read Reviews</a>' +
+              (item.blogId ? '<a href="' + escapeHtml(essayHref) + '" class="hf-btn hf-btn--ghost hf-btn--sm hf-btn--next">Related Essay</a>' : '') +
             '</div>' +
           '</div>' +
         '</div>' +

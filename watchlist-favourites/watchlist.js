@@ -79,16 +79,16 @@
           '<div class="wl-card-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
           '<p class="wl-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
           '<div class="wl-card-actions">' +
-            '<button type="button" class="wl-action-btn' + (inWatchlist ? ' is-active' : '') + '" data-wl-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
-              (inWatchlist ? '✓ Watchlist' : '+ Watchlist') +
+            '<button type="button" class="wl-action-btn wl-action-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-wl-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (inWatchlist ? 'true' : 'false') + '">' +
+              'Watchlist' +
             '</button>' +
-            '<button type="button" class="wl-action-btn is-fav' + (isFav ? ' is-active' : '') + '" data-wl-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '">' +
-              (isFav ? '♥ Favourite' : '♡ Favourite') +
+            '<button type="button" class="wl-action-btn is-fav wl-action-btn--fav' + (isFav ? ' is-active' : '') + '" data-wl-action="toggle-favourite" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isFav ? 'true' : 'false') + '">' +
+              'Favourite' +
             '</button>' +
-            '<button type="button" class="wl-action-btn is-watched' + (isWatched ? ' is-active' : '') + '" data-wl-action="toggle-watched" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isWatched ? 'true' : 'false') + '">' +
-              (isWatched ? '✓ Watched' : 'Mark Watched') +
+            '<button type="button" class="wl-action-btn is-watched wl-action-btn--watched' + (isWatched ? ' is-active' : '') + '" data-wl-action="toggle-watched" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isWatched ? 'true' : 'false') + '">' +
+              (isWatched ? 'Watched' : 'Mark Watched') +
             '</button>' +
-            '<a href="' + escapeHtml(reviewHref) + '" class="wl-action-btn">Reviews →</a>' +
+            '<a href="' + escapeHtml(reviewHref) + '" class="wl-action-btn wl-action-btn--reviews">Reviews</a>' +
             '<button type="button" class="wl-action-btn wl-action-btn--remove" data-wl-action="remove" data-id="' + escapeHtml(item.id) + '" title="Remove from all lists">Remove</button>' +
           '</div>' +
         '</div>' +

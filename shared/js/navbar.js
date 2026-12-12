@@ -56,30 +56,44 @@
             '<span class="ff-user-avatar" aria-hidden="true">' + escapeHtml(displayName.charAt(0).toUpperCase()) + '</span>' +
             '<span>' + escapeHtml(displayName) + '</span>' +
           '</div>' +
-          '<button type="button" class="ff-nav-btn ff-nav-btn--ghost" data-ff-action="signout">Sign Out</button>'
+          '<button type="button" class="ff-nav-btn ff-nav-btn--ghost ff-nav-btn--signout" data-ff-action="signout">Sign Out</button>'
         : '<a href="' + escapeHtml(loginUrl) + '" class="ff-nav-btn ff-nav-btn--primary">Sign In</a>';
+
+      var brandSvg =
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+          '<defs>' +
+            '<linearGradient id="ff-nav-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">' +
+              '<stop offset="0%" stop-color="#ff2e3a" />' +
+              '<stop offset="52%" stop-color="#f20c18" />' +
+              '<stop offset="100%" stop-color="#9e0712" />' +
+            '</linearGradient>' +
+            '<linearGradient id="ff-nav-gold" x1="34" y1="12" x2="52" y2="30" gradientUnits="userSpaceOnUse">' +
+              '<stop offset="0%" stop-color="#fde68a" />' +
+              '<stop offset="100%" stop-color="#f59e0b" />' +
+            '</linearGradient>' +
+          '</defs>' +
+          '<rect x="3" y="3" width="58" height="58" rx="16" fill="url(#ff-nav-bg)" />' +
+          '<rect x="4" y="4" width="56" height="56" rx="15" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" />' +
+          '<path d="M17 21.5A17.5 17.5 0 0 1 39.5 16.2M47 42.5A17.5 17.5 0 0 1 24.5 47.8" stroke="#ffffff" stroke-opacity="0.38" stroke-width="2.6" stroke-linecap="round" />' +
+          '<path d="M23.5 19.8c0-1.9 2.08-3.07 3.7-2.08l19.9 12.2a2.44 2.44 0 0 1 0 4.16l-19.9 12.2c-1.62.99-3.7-.18-3.7-2.08V19.8Z" fill="#ffffff" />' +
+          '<path d="M47.5 12.5 49.2 16.8 53.5 18.5 49.2 20.2 47.5 24.5 45.8 20.2 41.5 18.5 45.8 16.8 47.5 12.5Z" fill="url(#ff-nav-gold)" />' +
+        '</svg>';
 
       navRoot.innerHTML =
         '<header class="ff-navbar">' +
           '<div class="ff-nav-inner">' +
             '<a href="' + escapeHtml(homeUrl) + '" class="ff-brand" aria-label="FunFusion Home">' +
-              '<span class="ff-brand-mark" aria-hidden="true">' +
-                '<svg viewBox="0 0 24 24" width="16" height="16" fill="#ffffff">' +
-                  '<polygon points="7,5 19,12 7,19" />' +
-                '</svg>' +
-              '</span>' +
+              '<span class="ff-brand-mark" aria-hidden="true">' + brandSvg + '</span>' +
               '<span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
             '</a>' +
-            '<button type="button" class="ff-nav-toggle" data-ff-action="toggle-menu" aria-expanded="false" aria-controls="ff-primary-menu" aria-label="Toggle navigation">' +
-              '☰' +
-            '</button>' +
+            '<button type="button" class="ff-nav-toggle ff-icon" data-ff-action="toggle-menu" aria-expanded="false" aria-controls="ff-primary-menu" aria-label="Toggle navigation"></button>' +
             '<div class="ff-nav-menu" id="ff-primary-menu">' +
               '<nav aria-label="Primary navigation">' +
                 '<ul class="ff-nav-links">' +
-                  '<li><a href="' + escapeHtml(homeUrl) + '" class="ff-nav-link' + (activePage === 'home' ? ' is-active' : '') + '">Home</a></li>' +
-                  '<li><a href="' + escapeHtml(catalogUrl) + '" class="ff-nav-link">Explore Catalog</a></li>' +
-                  '<li><a href="' + escapeHtml(blogsUrl) + '" class="ff-nav-link' + (activePage === 'blogs' ? ' is-active' : '') + '">Blogs &amp; Reviews</a></li>' +
-                  '<li><a href="' + escapeHtml(watchlistUrl) + '" class="ff-nav-link' + (activePage === 'watchlist' ? ' is-active' : '') + '">' +
+                  '<li><a href="' + escapeHtml(homeUrl) + '" class="ff-nav-link ff-nav-link--home' + (activePage === 'home' ? ' is-active' : '') + '">Home</a></li>' +
+                  '<li><a href="' + escapeHtml(catalogUrl) + '" class="ff-nav-link ff-nav-link--catalog">Explore Catalog</a></li>' +
+                  '<li><a href="' + escapeHtml(blogsUrl) + '" class="ff-nav-link ff-nav-link--blogs' + (activePage === 'blogs' ? ' is-active' : '') + '">Blogs &amp; Reviews</a></li>' +
+                  '<li><a href="' + escapeHtml(watchlistUrl) + '" class="ff-nav-link ff-nav-link--watchlist' + (activePage === 'watchlist' ? ' is-active' : '') + '">' +
                     '<span>Watchlist</span>' +
                     '<span class="ff-nav-badge' + (counts.totalUnique > 0 ? ' has-items' : '') + '">' + counts.totalUnique + '</span>' +
                   '</a></li>' +
@@ -99,11 +113,29 @@
       var session = getSession();
       var loginUrl = joinPath(basePath, 'login/index.html');
 
+      var footerIcon =
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+          '<defs>' +
+            '<linearGradient id="ff-foot-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">' +
+              '<stop offset="0%" stop-color="#ff2e3a" />' +
+              '<stop offset="52%" stop-color="#f20c18" />' +
+              '<stop offset="100%" stop-color="#9e0712" />' +
+            '</linearGradient>' +
+            '<linearGradient id="ff-foot-gold" x1="34" y1="12" x2="52" y2="30" gradientUnits="userSpaceOnUse">' +
+              '<stop offset="0%" stop-color="#fde68a" />' +
+              '<stop offset="100%" stop-color="#f59e0b" />' +
+            '</linearGradient>' +
+          '</defs>' +
+          '<rect x="3" y="3" width="58" height="58" rx="16" fill="url(#ff-foot-bg)" />' +
+          '<path d="M23.5 19.8c0-1.9 2.08-3.07 3.7-2.08l19.9 12.2a2.44 2.44 0 0 1 0 4.16l-19.9 12.2c-1.62.99-3.7-.18-3.7-2.08V19.8Z" fill="#ffffff" />' +
+          '<path d="M47.5 12.5 49.2 16.8 53.5 18.5 49.2 20.2 47.5 24.5 45.8 20.2 41.5 18.5 45.8 16.8 47.5 12.5Z" fill="url(#ff-foot-gold)" />' +
+        '</svg>';
+
       footerRoot.innerHTML =
         '<footer class="ff-footer">' +
           '<div class="ff-footer-inner">' +
             '<div class="ff-footer-brand">' +
-              '<span class="ff-footer-title">Fun<span class="ff-brand-accent">Fusion</span></span>' +
+              '<span class="ff-footer-title"><span class="ff-footer-mark" aria-hidden="true">' + footerIcon + '</span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
               '<span class="ff-footer-copy">Curated Movies, TV Series, Editorial Essays &amp; Personal Watchlists.</span>' +
             '</div>' +
             '<nav class="ff-footer-links" aria-label="Footer navigation">' +
@@ -153,23 +185,18 @@
           if (!menu) return;
           var open = menu.classList.toggle('is-open');
           target.setAttribute('aria-expanded', open ? 'true' : 'false');
-          target.textContent = open ? '✕' : '☰';
         }
       });
 
       document.addEventListener('click', function (event) {
         if (!navRoot.contains(event.target)) {
           closeMenu();
-          var toggle = navRoot.querySelector('[data-ff-action="toggle-menu"]');
-          if (toggle) toggle.textContent = '☰';
         }
       });
 
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') {
           closeMenu();
-          var toggle = navRoot.querySelector('[data-ff-action="toggle-menu"]');
-          if (toggle) toggle.textContent = '☰';
         }
       });
     }

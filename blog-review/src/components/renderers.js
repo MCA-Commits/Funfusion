@@ -49,8 +49,8 @@
             '<p class="br-subtitle">' + escapeHtml(config.subtitle || 'In-depth cinema essays, series analyses, critic picks, and audience reviews.') + '</p>' +
           '</div>' +
           '<div class="br-header-actions">' +
-            '<button type="button" class="br-btn br-btn--ghost" data-action="open-write-blog">+ Publish Blog</button>' +
-            '<button type="button" class="br-btn br-btn--primary" data-action="open-write-review">+ Write Review</button>' +
+            '<button type="button" class="br-btn br-btn--ghost br-btn--blog" data-action="open-write-blog">Publish Blog</button>' +
+            '<button type="button" class="br-btn br-btn--primary br-btn--review" data-action="open-write-review">Write Review</button>' +
           '</div>' +
         '</div>' +
         '<div class="br-toolbar">' +
@@ -62,7 +62,7 @@
           '</nav>' +
           '<div class="br-controls">' +
             '<div class="br-search-wrap">' +
-              '<span class="br-search-icon" aria-hidden="true">⌕</span>' +
+              '<span class="br-search-icon ff-icon" aria-hidden="true"></span>' +
               '<input type="search" class="br-search-input" data-role="search-input" placeholder="Search films, shows, critics, tags..." value="' + escapeHtml(ui.searchQuery) + '" aria-label="Search blogs and reviews" />' +
             '</div>' +
             '<select class="br-select" data-role="sort-select" aria-label="Sort items">' +
@@ -132,7 +132,7 @@
           'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
           'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '" ' +
           'aria-label="' + (isBookmarked ? 'Remove bookmark' : 'Bookmark article') + '">' +
-            (isBookmarked ? '★ Saved' : '☆ Save') +
+            (isBookmarked ? 'Saved' : 'Save') +
           '</button>' +
           '<div class="br-visual-subject">' +
             '<span class="br-visual-year">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.releaseYear) || '') + '</span>' +
@@ -164,8 +164,8 @@
               (blog.isUserCreated
                 ? '<button type="button" class="br-icon-danger" data-action="delete-blog" data-id="' + escapeHtml(blog.id) + '" title="Delete blog post">Delete</button>'
                 : '') +
-              '<button type="button" class="br-btn br-btn--sm br-btn--secondary" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
-                'Read (' + commentCount + ' 💬)' +
+              '<button type="button" class="br-btn br-btn--sm br-btn--secondary br-btn--comments" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
+                'Read (' + commentCount + ')' +
               '</button>' +
             '</div>' +
           '</div>' +
@@ -299,7 +299,7 @@
             '<button type="button" class="br-helpful-btn' + (isHelpful ? ' br-helpful-btn--active' : '') + '" ' +
             'data-action="toggle-helpful" data-id="' + escapeHtml(review.id) + '" ' +
             'aria-pressed="' + (isHelpful ? 'true' : 'false') + '">' +
-              '▲ Helpful (' + escapeHtml(review.helpfulCount || 0) + ')' +
+              'Helpful (' + escapeHtml(review.helpfulCount || 0) + ')' +
             '</button>' +
           '</div>' +
         '</div>' +
@@ -381,9 +381,9 @@
               '<button type="button" class="br-bookmark-btn' + (isBookmarked ? ' br-bookmark-btn--saved' : '') + '" ' +
               'data-action="toggle-bookmark" data-id="' + escapeHtml(blog.id) + '" ' +
               'aria-pressed="' + (isBookmarked ? 'true' : 'false') + '">' +
-                (isBookmarked ? '★ Saved' : '☆ Save') +
+                (isBookmarked ? 'Saved' : 'Save') +
               '</button>' +
-              '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+              '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
             '</div>' +
           '</div>' +
           '<div class="br-modal-scroll">' +
@@ -436,7 +436,7 @@
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
           '<div class="br-modal-header">' +
             '<h2 id="br-write-review-title" class="br-modal-title">Write a Movie or TV Review</h2>' +
-            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+            '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-review">' +
             '<div class="br-form-grid">' +
@@ -516,7 +516,7 @@
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-blog-title">' +
           '<div class="br-modal-header">' +
             '<h2 id="br-write-blog-title" class="br-modal-title">Publish Editorial Blog</h2>' +
-            '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
+            '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-blog">' +
             '<label class="br-field">' +
