@@ -240,7 +240,73 @@ assert(readBlogModalHtml.includes('data-role="read-progress-bar"'), 'Article mod
 assert(readBlogModalHtml.includes('Continue Exploring'), 'Article modal should include related items');
 assert(readBlogModalHtml.includes('value="SignedInUser"'), 'Comment box should pre-fill defaultAuthor');
 
-// Test 12: Reset restores defaults
+// Test 12: Comment likes, title leaderboard, adjacent blogs, known titles, drafts & snapshot export/import
+const commentTargetBlog = store.getBlogById('blog-dune-soundscape');
+const firstComment = commentTargetBlog.comments[0];
+store.toggleBlogCommentLike(commentTargetBlog.id, firstComment.id);
+assert(store.isCommentLiked(firstComment.id) === true, 'Comment like should toggle on');
+assert(store.getBlogById(commentTargetBlog.id).comments[0].likeCount === 1, 'Comment likeCount should increment');
+store.toggleBlogCommentLike(commentTargetBlog.id, firstComment.id);
+assert(store.isCommentLiked(firstComment.id) === false, 'Comment like should toggle off');
+
+const leaderboard = store.getTitleLeaderboard();
+assert(leaderboard.length >= 1 && leaderboard[0].average >= 1, 'getTitleLeaderboard should aggregate rated titles');
+
+const adjacent = store.getAdjacentBlogs(store.getFilteredBlogs()[0].id);
+assert(adjacent.prevBlog === null && adjacent.nextBlog !== null, 'First blog should have nextBlog and no prevBlog');
+
+assert(store.getKnownMediaTitles().includes('Dune: Part Two'), 'getKnownMediaTitles should include seed titles');
+
+// Drafts with mock localStorage
+const memStorage = new Map();
+global.window = {
+  localStorage: {
+    getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+    setItem: (k, v) => memStorage.set(k, String(v))
+  }
+};
+const draftStore = createStore({ initialData: seedData, storageKey: 'draft_test_key' });
+draftStore.saveDraft('review', { mediaTitle: 'Blade Runner 2049', rating: '5' });
+assert(draftStore.getDraft('review').mediaTitle === 'Blade Runner 2049', 'Draft should save and restore');
+const draftModalHtml = renderers.renderWriteReviewModal(null, 'User', {
+  draft: draftStore.getDraft('review'),
+  knownTitles: draftStore.getKnownMediaTitles()
+});
+assert(draftModalHtml.includes('Saved draft restored automatically'), 'Review modal should render draft banner');
+assert(draftModalHtml.includes('data-action="append-chip"'), 'Review modal should render pros/cons suggestion chips');
+draftStore.clearDraft('review');
+assert(draftStore.getDraft('review') === null, 'clearDraft should remove saved draft');
+
+const snapshot = draftStore.exportSnapshot();
+assert(snapshot && snapshot.version === 1 && Array.isArray(snapshot.data.blogs), 'exportSnapshot should produce versioned backup');
+const badImport = draftStore.importSnapshot('{not-json');
+assert(badImport.ok === false, 'importSnapshot must reject invalid JSON');
+const goodImport = draftStore.importSnapshot(JSON.stringify(snapshot));
+assert(goodImport.ok === true && goodImport.blogsCount === seedData.blogs.length, 'importSnapshot should restore exported data');
+global.window = originalWindow;
+
+// Renderer checks for font controls & adjacent article navigation
+const enhancedReadHtml = renderers.renderReadBlogModal(
+  store.getBlogById('blog-dune-soundscape'),
+  false,
+  false,
+  related,
+  'SignedInUser',
+  { fontSize: 'lg', adjacent: adjacent, isCommentLiked: store.isCommentLiked }
+);
+assert(enhancedReadHtml.includes('br-article-content--lg'), 'Article modal should apply requested font size class');
+assert(enhancedReadHtml.includes('Next Essay →'), 'Article modal should render next essay navigation');
+
+const reviewsSectionHtml = renderers.renderReviewsSection(
+  store.getFilteredReviews(),
+  store.getReviewStats(),
+  store,
+  store.getState().ui,
+  true
+);
+assert(reviewsSectionHtml.includes('Top Rated Titles:'), 'Reviews section should render Top Rated Titles leaderboard');
+
+// Test 13: Reset restores defaults
 store.resetAll();
 assert(store.getFilteredBlogs().length === seedData.blogs.length, 'Reset should restore blog count');
 assert(store.getFilteredReviews().length === seedData.reviews.length, 'Reset should restore review count');

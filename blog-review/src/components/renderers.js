@@ -94,7 +94,7 @@
           '<div class="br-controls">' +
             '<div class="br-search-wrap">' +
               '<span class="br-search-icon" aria-hidden="true">⌕</span>' +
-              '<input type="search" class="br-search-input" data-role="search-input" placeholder="Search films, shows, critics, tags..." value="' + escapeHtml(ui.searchQuery) + '" aria-label="Search blogs and reviews" />' +
+              '<input type="search" class="br-search-input" data-role="search-input" placeholder="Search films, shows, critics, tags... (Press /)" value="' + escapeHtml(ui.searchQuery) + '" aria-label="Search blogs and reviews" />' +
               (ui.searchQuery
                 ? '<button type="button" class="br-search-clear" data-action="clear-search" aria-label="Clear search">✕</button>'
                 : '') +
@@ -119,6 +119,9 @@
             (activeFilterFlag
               ? '<button type="button" class="br-link-btn br-link-btn--accent" data-action="clear-filters">Clear All Filters</button>'
               : '') +
+            '<button type="button" class="br-link-btn" data-action="export-data" title="Download blogs and reviews backup as JSON">Export</button>' +
+            '<button type="button" class="br-link-btn" data-action="trigger-import" title="Restore blogs and reviews from a JSON file">Import</button>' +
+            '<input type="file" accept="application/json,.json" data-role="import-file-input" hidden />' +
             '<button type="button" class="br-link-btn" data-action="reset-demo" title="Restore original sample blogs and reviews">Reset Demo Data</button>' +
           '</div>' +
         '</div>' +
@@ -213,7 +216,11 @@
           '</button>' +
           '<div class="br-visual-subject">' +
             '<span class="br-visual-year">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.releaseYear) || '') + '</span>' +
-            '<span class="br-visual-label">' + escapeHtml((blog.mediaMeta && blog.mediaMeta.subject) || blog.category) + '</span>' +
+            (blog.mediaMeta && blog.mediaMeta.subject
+              ? '<button type="button" class="br-visual-label br-visual-label--btn" data-action="quick-search" data-value="' +
+                escapeHtml(blog.mediaMeta.subject) + '" title="Filter hub by ' + escapeHtml(blog.mediaMeta.subject) + '">' +
+                escapeHtml(blog.mediaMeta.subject) + '</button>'
+              : '<span class="br-visual-label">' + escapeHtml(blog.category) + '</span>') +
           '</div>' +
         '</div>' +
         '<div class="br-blog-body">' +
@@ -364,7 +371,12 @@
               '<span class="br-review-year">' + escapeHtml(review.releaseYear) + '</span>' +
               (review.containsSpoiler ? '<span class="br-badge br-badge--spoiler">Spoiler Alert</span>' : '') +
             '</div>' +
-            '<h3 class="br-review-media-title">' + escapeHtml(review.mediaTitle) + '</h3>' +
+            '<h3 class="br-review-media-title">' +
+              '<button type="button" class="br-media-title-btn" data-action="quick-search" data-value="' +
+              escapeHtml(review.mediaTitle) + '" title="Filter reviews &amp; essays for ' + escapeHtml(review.mediaTitle) + '">' +
+                escapeHtml(review.mediaTitle) +
+              '</button>' +
+            '</h3>' +
           '</div>' +
           '<div class="br-review-rating-box">' +
             '<span class="br-rating-num">' + escapeHtml(Number(review.rating).toFixed(1)) + '</span>' +
@@ -408,6 +420,31 @@
     );
   }
 
+  function renderTitleLeaderboard(leaderboard, activeQuery) {
+    if (!Array.isArray(leaderboard) || !leaderboard.length) return '';
+    var activeLower = String(activeQuery || '').trim().toLowerCase();
+    var pillsHtml = leaderboard
+      .map(function (entry) {
+        var isActive = activeLower && activeLower === entry.mediaTitle.toLowerCase();
+        return (
+          '<button type="button" class="br-title-pill' + (isActive ? ' br-title-pill--active' : '') + '" ' +
+          'data-action="quick-search" data-value="' + escapeHtml(isActive ? '' : entry.mediaTitle) + '" ' +
+          'aria-pressed="' + (isActive ? 'true' : 'false') + '">' +
+            '<span class="br-title-pill-name">' + escapeHtml(entry.mediaTitle) + '</span>' +
+            '<span class="br-title-pill-score">★ ' + escapeHtml(Number(entry.average).toFixed(1)) + ' (' + escapeHtml(entry.count) + ')</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div class="br-leaderboard" aria-label="Top rated titles">' +
+        '<span class="br-leaderboard-label">Top Rated Titles:</span>' +
+        '<div class="br-leaderboard-list">' + pillsHtml + '</div>' +
+      '</div>'
+    );
+  }
+
   function renderReviewsSection(reviews, allStats, store, ui, showHeading) {
     var html = '<section class="br-section" aria-label="Movies and TV Reviews">';
     if (showHeading) {
@@ -419,6 +456,13 @@
     }
 
     html += renderReviewSummaryBar(allStats, ui);
+
+    if (typeof store.getTitleLeaderboard === 'function') {
+      var scopedForBoard = typeof store.getScopedReviewsForStats === 'function'
+        ? store.getScopedReviewsForStats()
+        : store.getState().persisted.reviews;
+      html += renderTitleLeaderboard(store.getTitleLeaderboard(scopedForBoard), ui.searchQuery);
+    }
 
     if (!reviews.length) {
       html +=
@@ -438,8 +482,13 @@
     return html;
   }
 
-  function renderReadBlogModal(blog, isBookmarked, isLiked, related, defaultAuthor) {
+  function renderReadBlogModal(blog, isBookmarked, isLiked, related, defaultAuthor, extraOpts) {
     if (!blog) return '';
+    var opts = extraOpts || {};
+    var fontSize = opts.fontSize === 'sm' || opts.fontSize === 'lg' ? opts.fontSize : 'md';
+    var adjacent = opts.adjacent || { prevBlog: null, nextBlog: null };
+    var isCommentLikedFn = typeof opts.isCommentLiked === 'function' ? opts.isCommentLiked : function () { return false; };
+
     var paragraphsHtml = (blog.content || [])
       .map(function (p) {
         return '<p>' + escapeHtml(p) + '</p>';
@@ -459,12 +508,19 @@
     var commentsHtml = comments.length
       ? comments
           .map(function (c) {
+            var cLiked = isCommentLikedFn(c.id);
+            var cLikeCount = Number(c.likeCount || 0);
             return (
               '<div class="br-comment-item">' +
                 '<div class="br-comment-head">' +
                   '<strong>' + escapeHtml(c.author) + '</strong>' +
                   '<div class="br-comment-head-right">' +
                     '<span>' + escapeHtml(formatDate(c.createdAt)) + '</span>' +
+                    '<button type="button" class="br-comment-like-btn' + (cLiked ? ' is-liked' : '') + '" ' +
+                    'data-action="toggle-comment-like" data-id="' + escapeHtml(c.id) + '" data-blog-id="' + escapeHtml(blog.id) + '" ' +
+                    'aria-pressed="' + (cLiked ? 'true' : 'false') + '" title="Like comment">' +
+                      (cLiked ? '♥' : '♡') + ' ' + escapeHtml(cLikeCount) +
+                    '</button>' +
                     (c.isUserCreated
                       ? '<button type="button" class="br-icon-danger br-icon-danger--xs" data-action="delete-comment" data-id="' +
                         escapeHtml(c.id) + '" data-blog-id="' + escapeHtml(blog.id) + '" title="Delete comment">✕</button>'
@@ -513,6 +569,25 @@
         '</section>';
     }
 
+    var navHtml = '';
+    if (adjacent.prevBlog || adjacent.nextBlog) {
+      navHtml =
+        '<nav class="br-article-nav" aria-label="Adjacent essays">' +
+          (adjacent.prevBlog
+            ? '<button type="button" class="br-article-nav-btn" data-action="read-blog" data-id="' + escapeHtml(adjacent.prevBlog.id) + '">' +
+                '<span class="br-article-nav-dir">← Previous Essay</span>' +
+                '<span class="br-article-nav-title">' + escapeHtml(adjacent.prevBlog.title) + '</span>' +
+              '</button>'
+            : '<span></span>') +
+          (adjacent.nextBlog
+            ? '<button type="button" class="br-article-nav-btn br-article-nav-btn--next" data-action="read-blog" data-id="' + escapeHtml(adjacent.nextBlog.id) + '">' +
+                '<span class="br-article-nav-dir">Next Essay →</span>' +
+                '<span class="br-article-nav-title">' + escapeHtml(adjacent.nextBlog.title) + '</span>' +
+              '</button>'
+            : '') +
+        '</nav>';
+    }
+
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal br-modal--article" role="dialog" aria-modal="true" aria-labelledby="br-article-modal-title">' +
@@ -523,6 +598,11 @@
               '<span class="br-muted">' + escapeHtml(blog.readTime) + ' · ' + escapeHtml(wordCount) + ' words</span>' +
             '</div>' +
             '<div class="br-modal-header-actions">' +
+              '<div class="br-font-controls" role="group" aria-label="Reading text size">' +
+                '<button type="button" class="br-font-btn' + (fontSize === 'sm' ? ' is-active' : '') + '" data-action="set-font-size" data-value="sm" title="Compact text">A-</button>' +
+                '<button type="button" class="br-font-btn' + (fontSize === 'md' ? ' is-active' : '') + '" data-action="set-font-size" data-value="md" title="Default text">A</button>' +
+                '<button type="button" class="br-font-btn' + (fontSize === 'lg' ? ' is-active' : '') + '" data-action="set-font-size" data-value="lg" title="Large text">A+</button>' +
+              '</div>' +
               '<button type="button" class="br-like-btn' + (isLiked ? ' br-like-btn--active' : '') + '" ' +
               'data-action="toggle-blog-like" data-id="' + escapeHtml(blog.id) + '" ' +
               'aria-pressed="' + (isLiked ? 'true' : 'false') + '">' +
@@ -553,8 +633,9 @@
                   '<span><strong>Genre:</strong> ' + escapeHtml(blog.mediaMeta.genre) + '</span>' +
                 '</div>'
               : '') +
-            '<div class="br-article-content">' + paragraphsHtml + '</div>' +
+            '<div class="br-article-content br-article-content--' + escapeHtml(fontSize) + '">' + paragraphsHtml + '</div>' +
             '<div class="br-tag-list">' + tagsHtml + '</div>' +
+            navHtml +
             relatedHtml +
             '<hr class="br-divider" />' +
             '<section class="br-comments-section" aria-label="Article Comments">' +
@@ -576,14 +657,32 @@
     );
   }
 
-  function renderWriteReviewModal(editingReview, defaultAuthor) {
+  function renderMediaTitlesDatalist(knownTitles) {
+    if (!Array.isArray(knownTitles) || !knownTitles.length) return '';
+    return (
+      '<datalist id="br-media-titles-list">' +
+        knownTitles
+          .map(function (t) {
+            return '<option value="' + escapeHtml(t) + '"></option>';
+          })
+          .join('') +
+      '</datalist>'
+    );
+  }
+
+  function renderWriteReviewModal(editingReview, defaultAuthor, extraOpts) {
     var currentYear = new Date().getFullYear();
+    var opts = extraOpts || {};
     var rev = editingReview || null;
-    var ratingVal = rev ? Math.min(5, Math.max(1, Number(rev.rating) || 5)) : 5;
-    var mediaType = rev ? rev.mediaType : 'Movies';
-    var reviewerType = rev ? rev.reviewerType : 'Audience';
-    var bodyVal = rev ? rev.body || '' : '';
-    var reviewerVal = rev ? rev.reviewerName || '' : (defaultAuthor || '');
+    var draft = !rev && opts.draft ? opts.draft : null;
+    var source = rev || draft || {};
+    var ratingVal = Math.min(5, Math.max(1, Number(source.rating) || 5));
+    var mediaType = source.mediaType === 'TV Shows' ? 'TV Shows' : 'Movies';
+    var reviewerType = source.reviewerType === 'Critic' ? 'Critic' : 'Audience';
+    var bodyVal = source.body || '';
+    var reviewerVal = source.reviewerName || defaultAuthor || '';
+    var prosVal = Array.isArray(source.pros) ? source.pros.join(', ') : (source.pros || '');
+    var consVal = Array.isArray(source.cons) ? source.cons.join(', ') : (source.cons || '');
 
     var starButtonsHtml = '';
     for (var s = 1; s <= 5; s++) {
@@ -594,6 +693,9 @@
         'aria-pressed="' + (s === ratingVal ? 'true' : 'false') + '">★</button>';
     }
 
+    var proSuggestions = ['Cinematography', 'Acting', 'Pacing', 'Soundtrack', 'Writing'];
+    var conSuggestions = ['Slow pacing', 'Predictable plot', 'Weak finale', 'Long runtime'];
+
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
@@ -602,10 +704,17 @@
             '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-review"' + (rev ? ' data-edit-id="' + escapeHtml(rev.id) + '"' : '') + '>' +
+            renderMediaTitlesDatalist(opts.knownTitles) +
+            (draft
+              ? '<div class="br-draft-banner">' +
+                  '<span>Saved draft restored automatically.</span>' +
+                  '<button type="button" class="br-link-btn br-link-btn--accent" data-action="discard-draft" data-value="review">Discard Draft</button>' +
+                '</div>'
+              : '') +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Movie or TV Show Title *</span>' +
-                '<input type="text" name="mediaTitle" class="br-input" placeholder="e.g., Interstellar, The Last of Us" value="' + escapeHtml(rev ? rev.mediaTitle : '') + '" required maxlength="100" />' +
+                '<input type="text" name="mediaTitle" list="br-media-titles-list" class="br-input" placeholder="e.g., Interstellar, The Last of Us" value="' + escapeHtml(source.mediaTitle || '') + '" required maxlength="100" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Category *</span>' +
@@ -616,7 +725,7 @@
               '</label>' +
               '<label class="br-field">' +
                 '<span>Release Year</span>' +
-                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(rev ? rev.releaseYear : currentYear) + '" />' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(source.releaseYear || currentYear) + '" />' +
               '</label>' +
               '<div class="br-field">' +
                 '<span>Rating (1–5 Stars) *</span>' +
@@ -629,21 +738,35 @@
             '</div>' +
             '<label class="br-field">' +
               '<span>Review Headline *</span>' +
-              '<input type="text" name="headline" class="br-input" placeholder="Sum up your verdict in one sharp line" value="' + escapeHtml(rev ? rev.headline : '') + '" required maxlength="140" />' +
+              '<input type="text" name="headline" class="br-input" placeholder="Sum up your verdict in one sharp line" value="' + escapeHtml(source.headline || '') + '" required maxlength="140" />' +
             '</label>' +
             '<label class="br-field">' +
               '<span class="br-field-head"><span>Full Review *</span><span class="br-char-count" data-role="review-char-count">' + bodyVal.length + ' / 1200</span></span>' +
               '<textarea name="body" class="br-textarea" rows="4" placeholder="What worked, what stood out, and who would enjoy it?" required maxlength="1200" data-role="review-body-input">' + escapeHtml(bodyVal) + '</textarea>' +
             '</label>' +
             '<div class="br-form-grid">' +
-              '<label class="br-field">' +
+              '<div class="br-field">' +
                 '<span>Pros (comma separated)</span>' +
-                '<input type="text" name="pros" class="br-input" placeholder="Great pacing, Strong soundtrack" value="' + escapeHtml(rev ? (rev.pros || []).join(', ') : '') + '" />' +
-              '</label>' +
-              '<label class="br-field">' +
+                '<input type="text" name="pros" class="br-input" placeholder="Great pacing, Strong soundtrack" value="' + escapeHtml(prosVal) + '" />' +
+                '<div class="br-chip-suggestions">' +
+                  proSuggestions
+                    .map(function (p) {
+                      return '<button type="button" class="br-suggest-chip" data-action="append-chip" data-target="pros" data-value="' + escapeHtml(p) + '">+ ' + escapeHtml(p) + '</button>';
+                    })
+                    .join('') +
+                '</div>' +
+              '</div>' +
+              '<div class="br-field">' +
                 '<span>Cons (comma separated)</span>' +
-                '<input type="text" name="cons" class="br-input" placeholder="Slow middle act" value="' + escapeHtml(rev ? (rev.cons || []).join(', ') : '') + '" />' +
-              '</label>' +
+                '<input type="text" name="cons" class="br-input" placeholder="Slow middle act" value="' + escapeHtml(consVal) + '" />' +
+                '<div class="br-chip-suggestions">' +
+                  conSuggestions
+                    .map(function (c) {
+                      return '<button type="button" class="br-suggest-chip" data-action="append-chip" data-target="cons" data-value="' + escapeHtml(c) + '">+ ' + escapeHtml(c) + '</button>';
+                    })
+                    .join('') +
+                '</div>' +
+              '</div>' +
               '<label class="br-field">' +
                 '<span>Your Name *</span>' +
                 '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" value="' + escapeHtml(reviewerVal) + '" required maxlength="50" />' +
@@ -657,7 +780,7 @@
               '</label>' +
             '</div>' +
             '<label class="br-checkbox-row">' +
-              '<input type="checkbox" name="containsSpoiler"' + (rev && rev.containsSpoiler ? ' checked' : '') + ' />' +
+              '<input type="checkbox" name="containsSpoiler"' + (source.containsSpoiler ? ' checked' : '') + ' />' +
               '<span>Contains plot spoilers (blur review body until clicked)</span>' +
             '</label>' +
             '<div class="br-form-actions">' +
@@ -670,15 +793,21 @@
     );
   }
 
-  function renderWriteBlogModal(editingBlog, defaultAuthor) {
+  function renderWriteBlogModal(editingBlog, defaultAuthor, extraOpts) {
     var currentYear = new Date().getFullYear();
+    var opts = extraOpts || {};
     var blog = editingBlog || null;
-    var category = blog ? blog.category : 'Movies';
-    var subCategory = blog ? blog.subCategory : 'Deep Dive';
-    var contentVal = blog ? (blog.content || []).join('\n\n') : '';
+    var draft = !blog && opts.draft ? opts.draft : null;
+    var source = blog || draft || {};
+    var category = source.category === 'TV Shows' ? 'TV Shows' : 'Movies';
+    var subCategory = source.subCategory || 'Deep Dive';
+    var contentVal = blog ? (blog.content || []).join('\n\n') : (source.content || '');
     var wordCount = countWords(contentVal);
     var estMins = Math.max(1, Math.ceil(wordCount / 180));
-    var authorVal = blog ? blog.author || '' : (defaultAuthor || '');
+    var authorVal = source.author || defaultAuthor || '';
+    var subjectVal = blog && blog.mediaMeta ? blog.mediaMeta.subject : (source.subject || '');
+    var yearVal = blog && blog.mediaMeta ? blog.mediaMeta.releaseYear : (source.releaseYear || currentYear);
+    var tagsVal = blog ? (blog.tags || []).join(', ') : (source.tags || '');
 
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
@@ -688,9 +817,16 @@
             '<button type="button" class="br-modal-close" data-action="close-modal" aria-label="Close modal">✕</button>' +
           '</div>' +
           '<form class="br-form br-modal-scroll" data-form="submit-blog"' + (blog ? ' data-edit-id="' + escapeHtml(blog.id) + '"' : '') + '>' +
+            renderMediaTitlesDatalist(opts.knownTitles) +
+            (draft
+              ? '<div class="br-draft-banner">' +
+                  '<span>Saved draft restored automatically.</span>' +
+                  '<button type="button" class="br-link-btn br-link-btn--accent" data-action="discard-draft" data-value="blog">Discard Draft</button>' +
+                '</div>'
+              : '') +
             '<label class="br-field">' +
               '<span>Article Title *</span>' +
-              '<input type="text" name="title" class="br-input" placeholder="e.g., Why Practical Effects Still Captivate Audiences" value="' + escapeHtml(blog ? blog.title : '') + '" required maxlength="140" />' +
+              '<input type="text" name="title" class="br-input" placeholder="e.g., Why Practical Effects Still Captivate Audiences" value="' + escapeHtml(source.title || '') + '" required maxlength="140" />' +
             '</label>' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
@@ -711,16 +847,16 @@
               '</label>' +
               '<label class="br-field">' +
                 '<span>Featured Movie / Show</span>' +
-                '<input type="text" name="subject" class="br-input" placeholder="e.g., Dune: Part Two" value="' + escapeHtml(blog && blog.mediaMeta ? blog.mediaMeta.subject : '') + '" maxlength="80" />' +
+                '<input type="text" name="subject" list="br-media-titles-list" class="br-input" placeholder="e.g., Dune: Part Two" value="' + escapeHtml(subjectVal) + '" maxlength="80" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Release Year</span>' +
-                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(blog && blog.mediaMeta ? blog.mediaMeta.releaseYear : currentYear) + '" />' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(yearVal) + '" />' +
               '</label>' +
             '</div>' +
             '<label class="br-field">' +
               '<span>Short Excerpt *</span>' +
-              '<input type="text" name="excerpt" class="br-input" placeholder="One or two sentences summarizing the article" value="' + escapeHtml(blog ? blog.excerpt : '') + '" required maxlength="220" />' +
+              '<input type="text" name="excerpt" class="br-input" placeholder="One or two sentences summarizing the article" value="' + escapeHtml(source.excerpt || '') + '" required maxlength="220" />' +
             '</label>' +
             '<label class="br-field">' +
               '<span class="br-field-head"><span>Article Body (separate paragraphs with a blank line) *</span><span class="br-char-count" data-role="blog-read-preview">' + wordCount + ' words · ~' + estMins + ' min read</span></span>' +
@@ -729,7 +865,7 @@
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Tags (comma separated)</span>' +
-                '<input type="text" name="tags" class="br-input" placeholder="Sci-Fi, Directing, Sound" value="' + escapeHtml(blog ? (blog.tags || []).join(', ') : '') + '" />' +
+                '<input type="text" name="tags" class="br-input" placeholder="Sci-Fi, Directing, Sound" value="' + escapeHtml(tagsVal) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Author Name *</span>' +

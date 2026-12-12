@@ -41,8 +41,60 @@
     var r = NS.renderers;
     var previousBodyOverflow = null;
     var lastModalTrigger = null;
+    var lastRenderedBlogId = null;
     var toastTimer = null;
     var toastMessage = '';
+
+    function saveModalDraft(form) {
+      if (!form || form.getAttribute('data-edit-id') || typeof store.saveDraft !== 'function') return;
+      var formType = form.getAttribute('data-form');
+      var fd = new FormData(form);
+      if (formType === 'submit-review') {
+        store.saveDraft('review', {
+          mediaTitle: fd.get('mediaTitle') || '',
+          mediaType: fd.get('mediaType') || 'Movies',
+          releaseYear: fd.get('releaseYear') || '',
+          rating: fd.get('rating') || '5',
+          headline: fd.get('headline') || '',
+          body: fd.get('body') || '',
+          pros: fd.get('pros') || '',
+          cons: fd.get('cons') || '',
+          reviewerName: fd.get('reviewerName') || '',
+          reviewerType: fd.get('reviewerType') || 'Audience',
+          containsSpoiler: Boolean(fd.get('containsSpoiler'))
+        });
+      } else if (formType === 'submit-blog') {
+        store.saveDraft('blog', {
+          title: fd.get('title') || '',
+          category: fd.get('category') || 'Movies',
+          subCategory: fd.get('subCategory') || 'Deep Dive',
+          subject: fd.get('subject') || '',
+          releaseYear: fd.get('releaseYear') || '',
+          excerpt: fd.get('excerpt') || '',
+          content: fd.get('content') || '',
+          tags: fd.get('tags') || '',
+          author: fd.get('author') || ''
+        });
+      }
+    }
+
+    function downloadSnapshot() {
+      if (typeof store.exportSnapshot !== 'function') return;
+      var snapshot = store.exportSnapshot();
+      var json = JSON.stringify(snapshot, null, 2);
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'funfusion-blogs-reviews-backup.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 500);
+      showToast('Backup exported as JSON.');
+    }
 
     function resolveDefaultAuthor() {
       if (typeof config.defaultAuthor === 'string' && config.defaultAuthor.trim()) {
@@ -198,19 +250,33 @@
       }
 
       var modalHtml = '';
+      var knownTitles = typeof store.getKnownMediaTitles === 'function' ? store.getKnownMediaTitles() : [];
       if (ui.activeModal === 'read-blog' && ui.activeBlogId) {
         var activeBlog = store.getBlogById(ui.activeBlogId);
         var isLiked = typeof store.isBlogLiked === 'function' ? store.isBlogLiked(ui.activeBlogId) : false;
         var related = typeof store.getRelatedForBlog === 'function' ? store.getRelatedForBlog(ui.activeBlogId) : null;
-        modalHtml = r.renderReadBlogModal(activeBlog, store.isBookmarked(ui.activeBlogId), isLiked, related, defaultAuthor);
+        var adjacent = typeof store.getAdjacentBlogs === 'function' ? store.getAdjacentBlogs(ui.activeBlogId) : null;
+        modalHtml = r.renderReadBlogModal(activeBlog, store.isBookmarked(ui.activeBlogId), isLiked, related, defaultAuthor, {
+          fontSize: ui.articleFontSize || 'md',
+          adjacent: adjacent,
+          isCommentLiked: typeof store.isCommentLiked === 'function' ? store.isCommentLiked : null
+        });
       } else if (ui.activeModal === 'write-review') {
         var editingReview = ui.editingReviewId && typeof store.getReviewById === 'function'
           ? store.getReviewById(ui.editingReviewId)
           : null;
-        modalHtml = r.renderWriteReviewModal(editingReview, defaultAuthor);
+        var reviewDraft = !editingReview && typeof store.getDraft === 'function' ? store.getDraft('review') : null;
+        modalHtml = r.renderWriteReviewModal(editingReview, defaultAuthor, {
+          draft: reviewDraft,
+          knownTitles: knownTitles
+        });
       } else if (ui.activeModal === 'write-blog') {
         var editingBlog = ui.editingBlogId ? store.getBlogById(ui.editingBlogId) : null;
-        modalHtml = r.renderWriteBlogModal(editingBlog, defaultAuthor);
+        var blogDraft = !editingBlog && typeof store.getDraft === 'function' ? store.getDraft('blog') : null;
+        modalHtml = r.renderWriteBlogModal(editingBlog, defaultAuthor, {
+          draft: blogDraft,
+          knownTitles: knownTitles
+        });
       }
 
       rootEl.innerHTML =
@@ -226,11 +292,16 @@
       var hasModalNow = Boolean(ui.activeModal && modalHtml);
       syncBodyScrollLock(hasModalNow);
 
+      var sameBlogOpen = ui.activeModal === 'read-blog' && ui.activeBlogId && ui.activeBlogId === lastRenderedBlogId;
+      lastRenderedBlogId = ui.activeModal === 'read-blog' ? ui.activeBlogId : null;
+
       if (hasModalNow) {
         var nextModalScroll = rootEl.querySelector('.br-modal-scroll');
         if (nextModalScroll) {
-          if (hadModalBefore && prevScrollTop) {
+          if (hadModalBefore && prevScrollTop && (ui.activeModal !== 'read-blog' || sameBlogOpen)) {
             nextModalScroll.scrollTop = prevScrollTop;
+          } else {
+            nextModalScroll.scrollTop = 0;
           }
           if (ui.activeModal === 'read-blog') {
             nextModalScroll.addEventListener('scroll', updateReadProgress);
@@ -303,6 +374,10 @@
           var searchInput = rootEl.querySelector('[data-role="search-input"]');
           if (searchInput) searchInput.focus();
           break;
+        case 'quick-search':
+          store.setUi({ searchQuery: value || '' });
+          render(false);
+          break;
         case 'clear-filters':
           store.setUi({
             categoryFilter: 'All',
@@ -313,6 +388,10 @@
             spoilerFreeOnly: false,
             searchQuery: ''
           });
+          render(false);
+          break;
+        case 'set-font-size':
+          store.setUi({ articleFontSize: value === 'sm' || value === 'lg' ? value : 'md' });
           render(false);
           break;
         case 'toggle-bookmark':
@@ -327,8 +406,21 @@
             render(true);
           }
           break;
+        case 'toggle-comment-like':
+          if (typeof store.toggleBlogCommentLike === 'function') {
+            store.toggleBlogCommentLike(actionEl.getAttribute('data-blog-id'), id);
+            render(false);
+          }
+          break;
         case 'copy-blog-link':
           copyShareLink(id);
+          break;
+        case 'export-data':
+          downloadSnapshot();
+          break;
+        case 'trigger-import':
+          var fileInput = rootEl.querySelector('[data-role="import-file-input"]');
+          if (fileInput) fileInput.click();
           break;
         case 'toggle-helpful':
           store.toggleHelpful(id);
@@ -389,6 +481,30 @@
               starBtns[sIdx].setAttribute('aria-pressed', starVal === picked ? 'true' : 'false');
             }
           }
+          saveModalDraft(actionEl.closest('form'));
+          break;
+        case 'append-chip':
+          var targetName = actionEl.getAttribute('data-target');
+          var formEl = actionEl.closest('form');
+          var targetInput = formEl ? formEl.querySelector('[name="' + targetName + '"]') : null;
+          if (targetInput && value) {
+            var currentItems = parseCsvList(targetInput.value);
+            var alreadyPresent = currentItems.some(function (item) {
+              return item.toLowerCase() === value.toLowerCase();
+            });
+            if (!alreadyPresent) {
+              currentItems.push(value);
+              targetInput.value = currentItems.join(', ');
+              saveModalDraft(formEl);
+            }
+          }
+          break;
+        case 'discard-draft':
+          if (typeof store.clearDraft === 'function') {
+            store.clearDraft(value);
+            render(false);
+            showToast('Draft discarded.');
+          }
           break;
         case 'close-modal':
           store.setUi({ activeModal: null, activeBlogId: null, editingBlogId: null, editingReviewId: null });
@@ -445,12 +561,40 @@
           previewEl.textContent = words + ' words · ~' + mins + ' min read';
         }
       }
+      var activeForm = event.target.closest('[data-form="submit-review"], [data-form="submit-blog"]');
+      if (activeForm) {
+        saveModalDraft(activeForm);
+      }
     }
 
     function handleChange(event) {
-      if (event.target.getAttribute('data-role') === 'sort-select') {
+      var role = event.target.getAttribute('data-role');
+      if (role === 'sort-select') {
         store.setUi({ sortBy: event.target.value });
         render(false);
+        return;
+      }
+      if (role === 'import-file-input') {
+        var file = event.target.files && event.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          if (typeof store.importSnapshot === 'function') {
+            var result = store.importSnapshot(String(reader.result || ''));
+            render(false);
+            if (result && result.ok) {
+              showToast('Imported ' + result.blogsCount + ' blogs & ' + result.reviewsCount + ' reviews.');
+            } else {
+              showToast((result && result.error) || 'Failed to import JSON backup.');
+            }
+          }
+        };
+        reader.readAsText(file);
+        return;
+      }
+      var activeForm = event.target.closest('[data-form="submit-review"], [data-form="submit-blog"]');
+      if (activeForm) {
+        saveModalDraft(activeForm);
       }
     }
 
@@ -481,6 +625,7 @@
           ? store.updateReview(editId, reviewPayload)
           : store.addReview(reviewPayload);
         if (!savedReview) return;
+        if (!editId && typeof store.clearDraft === 'function') store.clearDraft('review');
         store.setUi({ activeModal: null, editingReviewId: null, activeTab: 'reviews' });
         render(false);
         showToast(editId ? 'Review updated.' : 'Review published.');
@@ -505,6 +650,7 @@
           ? store.updateBlog(editId, blogPayload)
           : store.addBlog(blogPayload);
         if (!savedBlog) return;
+        if (!editId && typeof store.clearDraft === 'function') store.clearDraft('blog');
         store.setUi({ activeModal: null, editingBlogId: null, activeTab: 'blogs' });
         render(false);
         showToast(editId ? 'Article updated.' : 'Article published.');
@@ -524,6 +670,17 @@
       if (event.key === 'Escape' && store.getState().ui.activeModal) {
         store.setUi({ activeModal: null, activeBlogId: null, editingBlogId: null, editingReviewId: null });
         render(false);
+        return;
+      }
+      if (event.key === '/' && !store.getState().ui.activeModal) {
+        var tagName = event.target && event.target.tagName ? event.target.tagName.toLowerCase() : '';
+        if (tagName !== 'input' && tagName !== 'textarea' && tagName !== 'select' && !event.target.isContentEditable) {
+          var searchEl = rootEl.querySelector('[data-role="search-input"]');
+          if (searchEl) {
+            event.preventDefault();
+            searchEl.focus();
+          }
+        }
       }
     }
 
