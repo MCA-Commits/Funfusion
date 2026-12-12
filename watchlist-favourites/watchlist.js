@@ -18,6 +18,7 @@
   var state = {
     tab: 'all', // 'all' | 'watchlist' | 'favourites' | 'watched'
     typeFilter: 'All', // 'All' | 'Movies' | 'TV Shows'
+    languageFilter: 'All',
     sortBy: 'default', // 'default' | 'rated' | 'newest' | 'title'
     search: '',
     confirmClear: false,
@@ -88,7 +89,7 @@
           '<button type="button" class="ff-poster-play-trigger" data-wl-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
         '</div>' +
         '<div class="wl-card-body">' +
-          '<div class="wl-card-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
+          '<div class="wl-card-meta">' + escapeHtml(item.duration) + (item.language ? ' · ' + escapeHtml(item.language) : '') + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
           '<p class="wl-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
           '<div class="wl-card-actions">' +
             '<button type="button" class="wl-action-btn wl-action-btn--play" data-wl-action="play-video" data-id="' + escapeHtml(item.id) + '">Play</button>' +
@@ -133,10 +134,12 @@
         .filter(Boolean)
         .filter(function (item) {
           if (state.typeFilter !== 'All' && item.type !== state.typeFilter) return false;
+          if (state.languageFilter !== 'All' && item.language !== state.languageFilter) return false;
           if (!q) return true;
           return (
             item.title.toLowerCase().indexOf(q) !== -1 ||
             item.genre.toLowerCase().indexOf(q) !== -1 ||
+            (item.language || '').toLowerCase().indexOf(q) !== -1 ||
             item.director.toLowerCase().indexOf(q) !== -1
           );
         })
@@ -182,6 +185,18 @@
           '<button type="button" class="wl-pill' + (active ? ' is-active' : '') + '" data-wl-action="filter-type" data-value="' + escapeHtml(typeName) + '">' +
             escapeHtml(typeName) +
           '</button>'
+        );
+      })
+      .join('');
+
+    var languages = ['All'].concat(typeof catalogApi.getLanguages === 'function' ? catalogApi.getLanguages() : []);
+    var languageOptionsHtml = languages
+      .map(function (lang) {
+        var label = lang === 'All' ? 'Language: All' : 'Language: ' + lang;
+        return (
+          '<option value="' + escapeHtml(lang) + '"' + (state.languageFilter === lang ? ' selected' : '') + '>' +
+            escapeHtml(label) +
+          '</option>'
         );
       })
       .join('');
@@ -236,8 +251,9 @@
         '<div class="wl-toolbar">' +
           '<div class="wl-tabs" role="tablist" aria-label="Collection tabs">' + tabsHtml + '</div>' +
           '<div class="wl-controls">' +
-            '<input type="search" id="wlSearchInput" class="wl-search" placeholder="Search saved titles..." value="' + escapeHtml(state.search) + '" aria-label="Search saved titles" />' +
-            '<select id="wlSortSelect" class="wl-select" aria-label="Sort saved titles">' +
+            '<input type="search" id="wlSearchInput" class="wl-search" placeholder="Search saved titles, languages..." value="' + escapeHtml(state.search) + '" aria-label="Search saved titles" />' +
+            '<select id="wlLanguageSelect" class="wl-select" name="language" aria-label="Filter saved titles by language">' + languageOptionsHtml + '</select>' +
+            '<select id="wlSortSelect" class="wl-select" name="sort" aria-label="Sort saved titles">' +
               '<option value="default"' + (state.sortBy === 'default' ? ' selected' : '') + '>Sort: Default Order</option>' +
               '<option value="rated"' + (state.sortBy === 'rated' ? ' selected' : '') + '>Sort: Highest Rated</option>' +
               '<option value="newest"' + (state.sortBy === 'newest' ? ' selected' : '') + '>Sort: Newest</option>' +
@@ -453,6 +469,7 @@
       case 'reset-filters':
         state.tab = 'all';
         state.typeFilter = 'All';
+        state.languageFilter = 'All';
         state.sortBy = 'default';
         state.search = '';
         render(false);
@@ -573,6 +590,9 @@
     if (!event.target) return;
     if (event.target.id === 'wlSortSelect') {
       state.sortBy = event.target.value || 'default';
+      render(false);
+    } else if (event.target.id === 'wlLanguageSelect') {
+      state.languageFilter = event.target.value || 'All';
       render(false);
     } else if (event.target.id === 'wlImportInput' && event.target.files && event.target.files[0]) {
       handleImportFile(event.target.files[0]);

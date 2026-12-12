@@ -31,6 +31,7 @@
     spotlightHoverOrFocus: false,
     typeFilter: 'All',
     genreFilter: 'All',
+    languageFilter: 'All',
     searchQuery: '',
     sortBy: 'featured',
     activeDetailId: null
@@ -232,10 +233,12 @@
     var list = allItems.filter(function (item) {
       if (state.typeFilter !== 'All' && item.type !== state.typeFilter) return false;
       if (state.genreFilter !== 'All' && item.genre !== state.genreFilter) return false;
+      if (state.languageFilter !== 'All' && item.language !== state.languageFilter) return false;
       if (!q) return true;
       var haystack = [
         item.title,
         item.genre,
+        item.language || '',
         item.director,
         item.synopsis,
         (item.cast || []).join(' '),
@@ -288,19 +291,43 @@
       })
       .join('');
 
+    var languages = ['All'].concat(typeof catalogApi.getLanguages === 'function' ? catalogApi.getLanguages() : []);
+    var languageOptionsHtml = languages
+      .map(function (lang) {
+        var label = lang === 'All' ? 'Language: All' : 'Language: ' + lang;
+        return (
+          '<option value="' + escapeHtml(lang) + '"' + (state.languageFilter === lang ? ' selected' : '') + '>' +
+            escapeHtml(label) +
+          '</option>'
+        );
+      })
+      .join('');
+    var languagePillsHtml = languages
+      .map(function (lang) {
+        var active = state.languageFilter === lang;
+        var label = lang === 'All' ? 'All Languages' : lang;
+        return (
+          '<button type="button" class="hf-pill hf-pill--language' + (active ? ' is-active' : '') + '" ' +
+          'data-hf-action="filter-language" data-value="' + escapeHtml(lang) + '">' + escapeHtml(label) + '</button>'
+        );
+      })
+      .join('');
+
     catalogToolbarEl.innerHTML =
       '<div class="hf-toolbar-row">' +
         '<div class="hf-pills" role="group" aria-label="Media type filter">' + typeHtml + '</div>' +
         '<div class="hf-controls-right">' +
-          '<input type="search" id="hfCatalogSearch" class="hf-input" placeholder="Search titles, directors, cast..." value="' + escapeHtml(state.searchQuery) + '" aria-label="Search catalog" />' +
-          '<select id="hfCatalogSort" class="hf-select" aria-label="Sort catalog">' +
+          '<input type="search" id="hfCatalogSearch" class="hf-input" placeholder="Search titles, languages, directors..." value="' + escapeHtml(state.searchQuery) + '" aria-label="Search catalog" />' +
+          '<select id="hfCatalogLanguage" class="hf-select" name="language" aria-label="Filter by language">' + languageOptionsHtml + '</select>' +
+          '<select id="hfCatalogSort" class="hf-select" name="sort" aria-label="Sort catalog">' +
             '<option value="featured"' + (state.sortBy === 'featured' ? ' selected' : '') + '>Sort: Featured</option>' +
             '<option value="rated"' + (state.sortBy === 'rated' ? ' selected' : '') + '>Sort: Top Rated</option>' +
             '<option value="newest"' + (state.sortBy === 'newest' ? ' selected' : '') + '>Sort: Newest</option>' +
           '</select>' +
         '</div>' +
       '</div>' +
-      '<div class="hf-pills" role="group" aria-label="Genre filter">' + genreHtml + '</div>';
+      '<div class="hf-pills" role="group" aria-label="Genre filter">' + genreHtml + '</div>' +
+      '<div class="hf-pills" role="group" aria-label="Language filter">' + languagePillsHtml + '</div>';
 
     if (wasSearchFocused) {
       var input = document.getElementById('hfCatalogSearch');
@@ -341,7 +368,7 @@
             '</div>' +
             '<div class="hf-card-body">' +
               '<div class="hf-card-meta">' +
-                '<span>' + escapeHtml(item.type) + '</span>' +
+                '<span>' + escapeHtml(item.type) + (item.language ? ' · ' + escapeHtml(item.language) : '') + '</span>' +
                 '<span>' + escapeHtml(item.duration) + '</span>' +
               '</div>' +
               '<p class="hf-card-synopsis">' + escapeHtml(item.synopsis) + '</p>' +
@@ -471,6 +498,7 @@
             '<h2 id="hfModalTitle" style="margin:0; font-size:1.5rem;">' + escapeHtml(item.title) + '</h2>' +
             '<div class="hf-modal-meta-row">' +
               '<span><strong>Type:</strong> ' + escapeHtml(item.type) + '</span>' +
+              (item.language ? '<span><strong>Language:</strong> ' + escapeHtml(item.language) + '</span>' : '') +
               '<span><strong>Year:</strong> ' + escapeHtml(item.year) + '</span>' +
               '<span><strong>Runtime:</strong> ' + escapeHtml(item.duration) + '</span>' +
               '<span><strong>Score:</strong> ★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
@@ -555,9 +583,15 @@
         renderCatalogToolbar(false);
         renderCatalogGrid();
         break;
+      case 'filter-language':
+        state.languageFilter = el.getAttribute('data-value') || 'All';
+        renderCatalogToolbar(false);
+        renderCatalogGrid();
+        break;
       case 'clear-catalog-filters':
         state.typeFilter = 'All';
         state.genreFilter = 'All';
+        state.languageFilter = 'All';
         state.searchQuery = '';
         renderCatalogToolbar(false);
         renderCatalogGrid();
@@ -651,8 +685,13 @@
   });
 
   document.addEventListener('change', function (event) {
-    if (event.target && event.target.id === 'hfCatalogSort') {
+    if (!event.target) return;
+    if (event.target.id === 'hfCatalogSort') {
       state.sortBy = event.target.value || 'featured';
+      renderCatalogGrid();
+    } else if (event.target.id === 'hfCatalogLanguage') {
+      state.languageFilter = event.target.value || 'All';
+      renderCatalogToolbar(false);
       renderCatalogGrid();
     }
   });

@@ -777,6 +777,60 @@ img {
   border-bottom: 1px solid var(--ff-border);
 }
 
+.ff-player-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.ff-player-trailer-link {
+  text-decoration: none;
+  color: var(--ff-gold);
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.ff-player-trailer-link:hover {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.ff-player-select {
+  background: #0d111a;
+  color: var(--ff-text);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@supports (appearance: base-select) {
+  .ff-player-select,
+  .ff-player-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .ff-player-select::picker(select) {
+    background: var(--ff-surface-elevated);
+    color: var(--ff-text);
+    border: 1px solid var(--ff-border-strong);
+    border-radius: 10px;
+    padding: 4px;
+    box-shadow: var(--ff-shadow-card);
+  }
+
+  .ff-player-select option {
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--ff-text);
+  }
+}
+
 .ff-player-heading {
   min-width: 0;
 }

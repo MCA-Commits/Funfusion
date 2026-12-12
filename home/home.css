@@ -592,6 +592,38 @@
   border-color: rgba(245, 158, 11, 0.45);
 }
 
+.hf-pill--language.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.48);
+}
+
+@supports (appearance: base-select) {
+  .hf-select,
+  .hf-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .hf-select::picker(select) {
+    background: var(--ff-surface-elevated);
+    color: var(--ff-text);
+    border: 1px solid var(--ff-border-strong);
+    border-radius: 10px;
+    padding: 4px;
+    box-shadow: var(--ff-shadow-card);
+  }
+
+  .hf-select option {
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--ff-text);
+  }
+
+  .hf-select option:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
 .hf-controls-right {
   display: flex;
   gap: 10px;
