@@ -55,12 +55,29 @@
 }
 
 .wl-stat-pill {
+  display: inline-flex;
+  align-items: center;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--ff-border);
   border-radius: 10px;
   padding: 8px 14px;
   font-size: 0.84rem;
   color: var(--ff-text-muted);
+}
+
+.wl-stat-pill--watchlist {
+  --icon-start: var(--icon-bookmark-filled);
+  --icon-style-color: #ff5c6c;
+}
+
+.wl-stat-pill--fav {
+  --icon-start: var(--icon-heart-filled);
+  --icon-style-color: #fbbf24;
+}
+
+.wl-stat-pill--watched {
+  --icon-start: var(--icon-eye);
+  --icon-style-color: #2dd4bf;
 }
 
 .wl-stat-pill strong {
@@ -112,6 +129,42 @@
   border-color: var(--ff-text);
 }
 
+.wl-tab--all {
+  --icon-start: var(--icon-sparkles);
+  --icon-style-color: #38bdf8;
+}
+
+.wl-tab--watchlist {
+  --icon-start: var(--icon-bookmark-filled);
+  --icon-style-color: #ff5c6c;
+}
+
+.wl-tab--fav {
+  --icon-start: var(--icon-heart-filled);
+  --icon-style-color: #fbbf24;
+}
+
+.wl-tab--watched {
+  --icon-start: var(--icon-eye);
+  --icon-style-color: #2dd4bf;
+}
+
+.wl-tab.is-active.wl-tab--all {
+  --icon-style-color: #0369a1;
+}
+
+.wl-tab.is-active.wl-tab--watchlist {
+  --icon-style-color: #b91c1c;
+}
+
+.wl-tab.is-active.wl-tab--fav {
+  --icon-style-color: #b45309;
+}
+
+.wl-tab.is-active.wl-tab--watched {
+  --icon-style-color: #0f766e;
+}
+
 .wl-tab-count {
   font-size: 0.75rem;
   padding: 2px 7px;
@@ -159,6 +212,8 @@
 }
 
 .wl-util-btn {
+  display: inline-flex;
+  align-items: center;
   background: rgba(255, 255, 255, 0.05);
   color: var(--ff-text);
   border: 1px solid var(--ff-border);
@@ -167,12 +222,54 @@
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .wl-util-btn:hover {
   border-color: var(--ff-border-strong);
   background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-1px);
+}
+
+.wl-util-btn--catalog {
+  --icon-start: var(--icon-compass);
+  --icon-style-color: #ff5c6c;
+}
+
+.wl-util-btn--random {
+  --icon-start: var(--icon-shuffle);
+  --icon-style-color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.09);
+}
+
+.wl-util-btn--random:hover {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.52);
+}
+
+.wl-util-btn--mark-all {
+  --icon-start: var(--icon-check-double);
+  --icon-style-color: #2dd4bf;
+  border-color: rgba(20, 184, 166, 0.32);
+  background: rgba(20, 184, 166, 0.09);
+}
+
+.wl-util-btn--mark-all:hover {
+  background: rgba(20, 184, 166, 0.18);
+  border-color: rgba(20, 184, 166, 0.52);
+}
+
+.wl-util-btn--export {
+  --icon-start: var(--icon-download);
+  --icon-style-color: #34d399;
+}
+
+.wl-util-btn--import {
+  --icon-start: var(--icon-upload);
+  --icon-style-color: #38bdf8;
 }
 
 .wl-filter-row {
@@ -246,6 +343,14 @@
   box-shadow: var(--ff-highlight-top), 0 18px 34px rgba(0, 0, 0, 0.42);
 }
 
+.wl-card.is-picked {
+  border-color: rgba(245, 158, 11, 0.72);
+  box-shadow:
+    var(--ff-highlight-top),
+    0 0 0 2px rgba(245, 158, 11, 0.25),
+    0 20px 38px rgba(0, 0, 0, 0.48);
+}
+
 .wl-poster-wrap {
   position: relative;
   height: 170px;
@@ -313,6 +418,12 @@
 
 .wl-badge--rating {
   color: var(--ff-gold);
+}
+
+.wl-badge--picked {
+  background: linear-gradient(135deg var(--ff-in-oklab), #fbbf24 0%, #f59e0b 100%);
+  color: #0b0e14;
+  border-color: rgba(253, 230, 138, 0.7);
 }
 
 .wl-card-body {
@@ -385,39 +496,85 @@
 
 .wl-action-btn--watchlist {
   --icon-start: var(--icon-plus);
+  --icon-style-color: #ff5c6c;
 }
 
 .wl-action-btn--watchlist.is-active {
   --icon-start: var(--icon-check);
+  --icon-style-color: #fda4af;
 }
 
 .wl-action-btn--fav {
   --icon-start: var(--icon-heart);
+  --icon-style-color: #fb7185;
 }
 
 .wl-action-btn--fav.is-active {
   --icon-start: var(--icon-heart-filled);
+  --icon-style-color: #fbbf24;
 }
 
 .wl-action-btn--watched {
   --icon-start: var(--icon-eye);
+  --icon-style-color: #2dd4bf;
 }
 
 .wl-action-btn--watched.is-active {
   --icon-start: var(--icon-check);
+  --icon-style-color: #5eead4;
+}
+
+.wl-action-btn--write {
+  --icon-start: var(--icon-pen);
+  --icon-style-color: #a78bfa;
+}
+
+.wl-action-btn--write:hover {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(139, 92, 246, 0.14);
 }
 
 .wl-action-btn--reviews {
+  --icon-start: var(--icon-book);
   --icon-end: var(--icon-arrow-right);
+  --icon-style-color: #38bdf8;
+}
+
+.wl-action-btn--reviews:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.wl-action-btn--share {
+  --icon-start: var(--icon-share);
+  --icon-style-color: #34d399;
+}
+
+.wl-action-btn--share:hover {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.14);
 }
 
 .wl-action-btn--remove {
   --icon-start: var(--icon-close);
+  --icon-style-color: #f87171;
 }
 
 .wl-action-btn--remove:hover {
   color: #fca5a5;
   border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+@media (forced-colors: active) {
+  .wl-stat-pill,
+  .wl-tab,
+  .wl-util-btn,
+  .wl-action-btn,
+  .wl-card.is-picked {
+    border: 1px solid ButtonText;
+    --icon-style-color: currentColor;
+  }
 }
 
 /* Empty State & Suggestions */

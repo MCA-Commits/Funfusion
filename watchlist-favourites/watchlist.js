@@ -19,7 +19,8 @@
     typeFilter: 'All', // 'All' | 'Movies' | 'TV Shows'
     sortBy: 'default', // 'default' | 'rated' | 'newest' | 'title'
     search: '',
-    confirmClear: false
+    confirmClear: false,
+    pickedId: null
   };
 
   function getSavedIdsForTab(savedState, tab) {
@@ -64,14 +65,23 @@
     var inWatchlist = savedState.watchlistIds.indexOf(item.id) !== -1;
     var isFav = savedState.favouriteIds.indexOf(item.id) !== -1;
     var isWatched = savedState.watchedIds.indexOf(item.id) !== -1;
+    var isPicked = state.pickedId === item.id;
     var reviewHref = '../blog-review/index.html?q=' + encodeURIComponent(item.reviewQuery || item.title);
+    var writeReviewHref =
+      '../blog-review/index.html?writeReview=1&title=' +
+      encodeURIComponent(item.title) +
+      '&type=' +
+      encodeURIComponent(item.type) +
+      '&year=' +
+      encodeURIComponent(item.year);
 
     return (
-      '<article class="wl-card">' +
+      '<article class="wl-card' + (isPicked ? ' is-picked' : '') + '" data-wl-card-id="' + escapeHtml(item.id) + '">' +
         '<div class="wl-poster-wrap">' +
           '<div class="wl-poster-badges">' +
             '<span class="wl-badge">' + escapeHtml(item.type) + '</span>' +
             '<span class="wl-badge wl-badge--rating">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
+            (isPicked ? '<span class="wl-badge wl-badge--picked">Tonight’s Pick</span>' : '') +
           '</div>' +
           catalogApi.renderPosterVisual(item) +
         '</div>' +
@@ -88,7 +98,9 @@
             '<button type="button" class="wl-action-btn is-watched wl-action-btn--watched' + (isWatched ? ' is-active' : '') + '" data-wl-action="toggle-watched" data-id="' + escapeHtml(item.id) + '" aria-pressed="' + (isWatched ? 'true' : 'false') + '">' +
               (isWatched ? 'Watched' : 'Mark Watched') +
             '</button>' +
+            '<a href="' + escapeHtml(writeReviewHref) + '" class="wl-action-btn wl-action-btn--write">Write Review</a>' +
             '<a href="' + escapeHtml(reviewHref) + '" class="wl-action-btn wl-action-btn--reviews">Reviews</a>' +
+            '<button type="button" class="wl-action-btn wl-action-btn--share" data-wl-action="share-title" data-id="' + escapeHtml(item.id) + '" title="Copy title recommendation">Share</button>' +
             '<button type="button" class="wl-action-btn wl-action-btn--remove" data-wl-action="remove" data-id="' + escapeHtml(item.id) + '" title="Remove from all lists">Remove</button>' +
           '</div>' +
         '</div>' +
@@ -108,18 +120,11 @@
     );
   }
 
-  function render(preserveSearchFocus) {
-    var activeEl = document.activeElement;
-    var wasSearchFocused = preserveSearchFocus && activeEl && activeEl.id === 'wlSearchInput';
-    var selStart = wasSearchFocused ? activeEl.selectionStart : null;
-    var selEnd = wasSearchFocused ? activeEl.selectionEnd : null;
-
-    var savedState = watchlistApi.getState();
-    var counts = watchlistApi.getCounts();
+  function getVisibleItems(savedState) {
     var idsForTab = getSavedIdsForTab(savedState, state.tab);
     var q = state.search.trim().toLowerCase();
 
-    var items = sortItems(
+    return sortItems(
       idsForTab
         .map(function (id) { return catalogApi.getById(id); })
         .filter(Boolean)
@@ -133,19 +138,33 @@
           );
         })
     );
+  }
+
+  function render(preserveSearchFocus) {
+    var activeEl = document.activeElement;
+    var wasSearchFocused = preserveSearchFocus && activeEl && activeEl.id === 'wlSearchInput';
+    var selStart = wasSearchFocused ? activeEl.selectionStart : null;
+    var selEnd = wasSearchFocused ? activeEl.selectionEnd : null;
+
+    var savedState = watchlistApi.getState();
+    var counts = watchlistApi.getCounts();
+    var items = getVisibleItems(savedState);
+    var hasUnwatchedVisible = items.some(function (item) {
+      return savedState.watchedIds.indexOf(item.id) === -1;
+    });
 
     var tabs = [
-      { id: 'all', label: 'All Saved', count: counts.totalUnique },
-      { id: 'watchlist', label: 'Watchlist', count: counts.watchlist },
-      { id: 'favourites', label: 'Favourites', count: counts.favourites },
-      { id: 'watched', label: 'Watched', count: counts.watched }
+      { id: 'all', label: 'All Saved', count: counts.totalUnique, cls: 'wl-tab--all' },
+      { id: 'watchlist', label: 'Watchlist', count: counts.watchlist, cls: 'wl-tab--watchlist' },
+      { id: 'favourites', label: 'Favourites', count: counts.favourites, cls: 'wl-tab--fav' },
+      { id: 'watched', label: 'Watched', count: counts.watched, cls: 'wl-tab--watched' }
     ];
 
     var tabsHtml = tabs
       .map(function (t) {
         var active = state.tab === t.id;
         return (
-          '<button type="button" class="wl-tab' + (active ? ' is-active' : '') + '" data-wl-action="switch-tab" data-tab="' + t.id + '">' +
+          '<button type="button" class="wl-tab ' + t.cls + (active ? ' is-active' : '') + '" data-wl-action="switch-tab" data-tab="' + t.id + '">' +
             '<span>' + escapeHtml(t.label) + '</span>' +
             '<span class="wl-tab-count">' + t.count + '</span>' +
           '</button>'
@@ -206,9 +225,9 @@
             '<p class="wl-subtitle">Organize movies and series to watch next, star your all-time favourites, and track what you have finished.</p>' +
           '</div>' +
           '<div class="wl-stats-strip">' +
-            '<span class="wl-stat-pill">Watchlist <strong>' + counts.watchlist + '</strong></span>' +
-            '<span class="wl-stat-pill">Favourites <strong>' + counts.favourites + '</strong></span>' +
-            '<span class="wl-stat-pill">Watched <strong>' + counts.watched + '</strong></span>' +
+            '<span class="wl-stat-pill wl-stat-pill--watchlist">Watchlist <strong>' + counts.watchlist + '</strong></span>' +
+            '<span class="wl-stat-pill wl-stat-pill--fav">Favourites <strong>' + counts.favourites + '</strong></span>' +
+            '<span class="wl-stat-pill wl-stat-pill--watched">Watched <strong>' + counts.watched + '</strong></span>' +
           '</div>' +
         '</div>' +
         '<div class="wl-toolbar">' +
@@ -226,8 +245,13 @@
         '<div class="wl-filter-row">' +
           '<div class="wl-pills">' + typePillsHtml + '</div>' +
           '<div class="wl-utility-actions">' +
-            '<button type="button" class="wl-util-btn" data-wl-action="export-json">Export JSON</button>' +
-            '<button type="button" class="wl-util-btn" data-wl-action="trigger-import">Import JSON</button>' +
+            '<a href="../home/index.html#catalog" class="wl-util-btn wl-util-btn--catalog">Browse Catalog</a>' +
+            '<button type="button" class="wl-util-btn wl-util-btn--random" data-wl-action="pick-random">Pick Random</button>' +
+            (hasUnwatchedVisible
+              ? '<button type="button" class="wl-util-btn wl-util-btn--mark-all" data-wl-action="mark-all-watched">Mark All Watched</button>'
+              : '') +
+            '<button type="button" class="wl-util-btn wl-util-btn--export" data-wl-action="export-json">Export JSON</button>' +
+            '<button type="button" class="wl-util-btn wl-util-btn--import" data-wl-action="trigger-import">Import JSON</button>' +
             '<input type="file" id="wlImportInput" accept="application/json,.json" class="sr-only" aria-label="Import watchlist JSON file" />' +
             clearControl +
           '</div>' +
@@ -251,6 +275,82 @@
     uiApi.showToast({
       message: message,
       onUndo: undoCallback
+    });
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(function () {
+        return false;
+      });
+    }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return Promise.resolve(true);
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  }
+
+  function pickRandomTitle() {
+    var savedState = watchlistApi.getState();
+    var visible = getVisibleItems(savedState);
+    if (visible.length) {
+      var candidates = visible.length > 1
+        ? visible.filter(function (item) { return item.id !== state.pickedId; })
+        : visible;
+      var chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      state.pickedId = chosen.id;
+      render(false);
+      var cardEl = rootEl.querySelector('[data-wl-card-id="' + chosen.id + '"]');
+      if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        cardEl.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+      }
+      showActionToast('Tonight’s Pick: "' + chosen.title + '" (' + chosen.rating.toFixed(1) + '★)');
+      return;
+    }
+
+    var catalog = catalogApi.getAll();
+    if (!catalog.length) return;
+    var pick = catalog[Math.floor(Math.random() * catalog.length)];
+    var prev = watchlistApi.getState();
+    watchlistApi.toggleWatchlist(pick.id);
+    state.pickedId = pick.id;
+    render(false);
+    showActionToast('Added random pick "' + pick.title + '" to Watchlist', function () {
+      state.pickedId = null;
+      watchlistApi.replaceState(prev);
+      render(false);
+    });
+  }
+
+  function markAllVisibleWatched() {
+    var prev = watchlistApi.getState();
+    var visible = getVisibleItems(prev);
+    if (!visible.length) return;
+    var nextWatched = mergeUnique(
+      prev.watchedIds,
+      visible.map(function (item) { return item.id; })
+    );
+    if (nextWatched.length === prev.watchedIds.length) return;
+    watchlistApi.replaceState({
+      watchlistIds: prev.watchlistIds,
+      favouriteIds: prev.favouriteIds,
+      watchedIds: nextWatched
+    });
+    render(false);
+    showActionToast('Marked ' + visible.length + ' visible title' + (visible.length === 1 ? '' : 's') + ' as Watched', function () {
+      watchlistApi.replaceState(prev);
+      render(false);
     });
   }
 
@@ -410,6 +510,20 @@
       }
       case 'export-json':
         exportWatchlistJson();
+        break;
+      case 'pick-random':
+        pickRandomTitle();
+        break;
+      case 'mark-all-watched':
+        markAllVisibleWatched();
+        break;
+      case 'share-title':
+        if (item) {
+          var shareText = '"' + item.title + '" (' + item.year + ') — ★ ' + item.rating.toFixed(1) + '/5 on FunFusion';
+          copyTextToClipboard(shareText).then(function () {
+            showActionToast('Copied recommendation for "' + item.title + '"');
+          });
+        }
         break;
       case 'trigger-import': {
         var fileInput = document.getElementById('wlImportInput');
