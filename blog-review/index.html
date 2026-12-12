@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FunFusion — Blogs &amp; Reviews</title>
+    <style>html.ff-auth-pending { visibility: hidden; }</style>
+    <script>
+      (function () {
+        var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
+        if (inFunFusionHost) {
+          document.documentElement.classList.add('ff-auth-pending');
+          document.write('<script src="../shared/js/session.js"><\/script>');
+        }
+      })();
+    </script>
+    <script>
+      (function () {
+        var inFunFusionHost = window.location.pathname.indexOf('/blog-review/') !== -1;
+        if (inFunFusionHost && window.FunFusionSession) {
+          window.FunFusionSession.guardProtectedPage({ loginUrl: '../login/index.html' });
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -58,7 +76,6 @@
           document.head.appendChild(themeLink);
 
           var scripts = [
-            '../shared/js/session.js',
             '../shared/js/watchlist.js',
             '../shared/js/navbar.js'
           ];

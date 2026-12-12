@@ -161,7 +161,7 @@
             (hasAnySaved
               ? '<button type="button" class="ff-nav-btn ff-nav-btn--ghost" data-wl-action="reset-filters">Reset Filters</button>'
               : '') +
-            '<a href="../index.html#catalog" class="ff-nav-btn ff-nav-btn--primary">Browse FunFusion Catalog</a>' +
+            '<a href="../home/index.html#catalog" class="ff-nav-btn ff-nav-btn--primary">Browse FunFusion Catalog</a>' +
           '</div>' +
         '</div>' +
         (!hasAnySaved ? renderSuggestions(savedState) : '');

@@ -41,8 +41,8 @@
       if (!navRoot) return;
       var counts = getCounts();
       var session = getSession();
-      var homeUrl = joinPath(basePath, 'index.html');
-      var catalogUrl = joinPath(basePath, 'index.html#catalog');
+      var homeUrl = joinPath(basePath, 'home/index.html');
+      var catalogUrl = joinPath(basePath, 'home/index.html#catalog');
       var blogsUrl = joinPath(basePath, 'blog-review/index.html');
       var watchlistUrl = joinPath(basePath, 'watchlist-favourites/index.html');
       var loginUrl = joinPath(basePath, 'login/index.html');
@@ -93,9 +93,10 @@
 
     function renderFooter() {
       if (!footerRoot) return;
-      var homeUrl = joinPath(basePath, 'index.html');
+      var homeUrl = joinPath(basePath, 'home/index.html');
       var blogsUrl = joinPath(basePath, 'blog-review/index.html');
       var watchlistUrl = joinPath(basePath, 'watchlist-favourites/index.html');
+      var session = getSession();
       var loginUrl = joinPath(basePath, 'login/index.html');
 
       footerRoot.innerHTML =
@@ -109,7 +110,9 @@
               '<a href="' + escapeHtml(homeUrl) + '">Home</a>' +
               '<a href="' + escapeHtml(blogsUrl) + '">Blogs &amp; Reviews</a>' +
               '<a href="' + escapeHtml(watchlistUrl) + '">Watchlist &amp; Favourites</a>' +
-              '<a href="' + escapeHtml(loginUrl) + '">Sign In</a>' +
+              (session
+                ? '<a href="#signout" data-ff-footer-signout="true">Sign Out</a>'
+                : '<a href="' + escapeHtml(loginUrl) + '">Sign In</a>') +
             '</nav>' +
           '</div>' +
         '</footer>';
@@ -138,10 +141,13 @@
         if (!target) return;
         var action = target.getAttribute('data-ff-action');
         if (action === 'signout') {
-          if (global.FunFusionSession) {
+          var loginUrl = joinPath(basePath, 'login/index.html');
+          if (global.FunFusionSession && typeof global.FunFusionSession.logoutAndRedirect === 'function') {
+            global.FunFusionSession.logoutAndRedirect(loginUrl);
+          } else if (global.FunFusionSession) {
             global.FunFusionSession.clearSession();
+            renderNav();
           }
-          renderNav();
         } else if (action === 'toggle-menu') {
           var menu = navRoot.querySelector('#ff-primary-menu');
           if (!menu) return;
@@ -168,7 +174,22 @@
       });
     }
 
-    global.addEventListener('funfusion:session-change', renderNav);
+    if (footerRoot) {
+      footerRoot.addEventListener('click', function (event) {
+        var signoutLink = event.target.closest('[data-ff-footer-signout]');
+        if (!signoutLink) return;
+        event.preventDefault();
+        var loginUrl = joinPath(basePath, 'login/index.html');
+        if (global.FunFusionSession && typeof global.FunFusionSession.logoutAndRedirect === 'function') {
+          global.FunFusionSession.logoutAndRedirect(loginUrl);
+        }
+      });
+    }
+
+    global.addEventListener('funfusion:session-change', function () {
+      renderNav();
+      renderFooter();
+    });
     global.addEventListener('funfusion:watchlist-change', renderNav);
 
     renderNav();

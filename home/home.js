@@ -7,7 +7,7 @@
   var navbarApi = window.FunFusionNavbar;
 
   if (navbarApi) {
-    navbarApi.mount({ basePath: '.', activePage: 'home' });
+    navbarApi.mount({ basePath: '..', activePage: 'home' });
   }
 
   if (!catalogApi || !watchlistApi) return;
@@ -111,8 +111,8 @@
           '<span class="hf-pill-badge hf-pill-badge--gold">★ ' + escapeHtml(item.rating.toFixed(1)) + '</span>' +
         '</div>' +
         catalogApi.renderPosterVisual(item) +
-        '<a href="./login/assets/poster-collage.jpg" target="_blank" rel="noopener" class="hf-spotlight-collage" title="FunFusion Originals Poster Collage">' +
-          '<img src="./login/assets/poster-collage.jpg" alt="FunFusion Originals movie poster collage" />' +
+        '<a href="../login/assets/poster-collage.jpg" target="_blank" rel="noopener" class="hf-spotlight-collage" title="FunFusion Originals Poster Collage">' +
+          '<img src="../login/assets/poster-collage.jpg" alt="FunFusion Originals movie poster collage" />' +
         '</a>' +
       '</div>' +
       '<div class="hf-spotlight-body">' +
@@ -147,24 +147,24 @@
         '<p>Filter ' + allItems.length + ' featured movies and series across Sci-Fi, Thriller, Action, Crime, and Drama.</p>' +
         '<span class="hf-module-cta">Browse titles ↓</span>' +
       '</a>' +
-      '<a href="./blog-review/index.html" class="hf-module-card hf-module-card--gold">' +
+      '<a href="../blog-review/index.html" class="hf-module-card hf-module-card--gold">' +
         '<span class="hf-module-icon" aria-hidden="true">✍</span>' +
         '<h3>Editorial Blogs &amp; Reviews</h3>' +
         '<p>Explore ' + brData.blogs.length + ' cinema essays and ' + brData.reviews.length + ' spoiler-safe critic &amp; audience reviews.</p>' +
         '<span class="hf-module-cta">Open Blogs &amp; Reviews →</span>' +
       '</a>' +
-      '<a href="./watchlist-favourites/index.html" class="hf-module-card hf-module-card--teal">' +
+      '<a href="../watchlist-favourites/index.html" class="hf-module-card hf-module-card--teal">' +
         '<span class="hf-module-icon" aria-hidden="true">★</span>' +
         '<h3>Watchlist &amp; Favourites</h3>' +
         '<p>Manage your personal queue (' + counts.totalUnique + ' saved) across Watchlist, Favourites, and Watched lists.</p>' +
         '<span class="hf-module-cta">View saved library →</span>' +
       '</a>' +
-      '<a href="./login/index.html" class="hf-module-card hf-module-card--violet">' +
+      '<button type="button" class="hf-module-card hf-module-card--violet" data-hf-action="signout" style="text-align:left; cursor:pointer; font-family:inherit; color:inherit;">' +
         '<span class="hf-module-icon" aria-hidden="true">👤</span>' +
         '<h3>Member Session</h3>' +
-        '<p>' + (session ? 'Signed in as ' + escapeHtml(sessionApi.getDisplayName(session)) + ' via ' + escapeHtml(session.provider) + '.' : 'Sign in with email or social demo login to personalize your session.') + '</p>' +
-        '<span class="hf-module-cta">' + (session ? 'Manage session →' : 'Sign in now →') + '</span>' +
-      '</a>';
+        '<p>' + (session ? 'Signed in as ' + escapeHtml(sessionApi.getDisplayName(session)) + ' via ' + escapeHtml(session.provider) + '.' : 'Authenticated FunFusion member session active.') + '</p>' +
+        '<span class="hf-module-cta">Sign out of account →</span>' +
+      '</button>';
   }
 
   function getFilteredCatalog() {
@@ -308,7 +308,7 @@
 
     var blogsHtml = topBlogs
       .map(function (b) {
-        var href = './blog-review/index.html?blog=' + encodeURIComponent(b.id);
+        var href = '../blog-review/index.html?blog=' + encodeURIComponent(b.id);
         return (
           '<article class="hf-feed-item">' +
             '<div class="hf-feed-meta">' +
@@ -325,7 +325,7 @@
 
     var reviewsHtml = topReviews
       .map(function (r) {
-        var href = './blog-review/index.html?tab=reviews&q=' + encodeURIComponent(r.mediaTitle);
+        var href = '../blog-review/index.html?tab=reviews&q=' + encodeURIComponent(r.mediaTitle);
         var bodyContent = r.containsSpoiler
           ? '<p class="hf-spoiler-notice">Spoiler Alert: Open full review inside Blogs &amp; Reviews to reveal plot details safely.</p>'
           : '<p class="hf-feed-excerpt">' + escapeHtml(r.body) + '</p>';
@@ -347,14 +347,14 @@
       '<div class="hf-editorial-col">' +
         '<div class="hf-editorial-col-head">' +
           '<h3>Latest Editorial Essays</h3>' +
-          '<a href="./blog-review/index.html?tab=blogs">All essays →</a>' +
+          '<a href="../blog-review/index.html?tab=blogs">All essays →</a>' +
         '</div>' +
         blogsHtml +
       '</div>' +
       '<div class="hf-editorial-col">' +
         '<div class="hf-editorial-col-head">' +
           '<h3>Community &amp; Critic Reviews</h3>' +
-          '<a href="./blog-review/index.html?tab=reviews">Write or browse reviews →</a>' +
+          '<a href="../blog-review/index.html?tab=reviews">Write or browse reviews →</a>' +
         '</div>' +
         reviewsHtml +
       '</div>';
@@ -378,10 +378,10 @@
     var inWatchlist = watchlistApi.isInWatchlist(item.id);
     var isFav = watchlistApi.isFavourite(item.id);
     var isWatched = watchlistApi.isWatched(item.id);
-    var reviewsHref = './blog-review/index.html?q=' + encodeURIComponent(item.reviewQuery || item.title);
+    var reviewsHref = '../blog-review/index.html?q=' + encodeURIComponent(item.reviewQuery || item.title);
     var essayHref = item.blogId
-      ? './blog-review/index.html?blog=' + encodeURIComponent(item.blogId)
-      : './blog-review/index.html';
+      ? '../blog-review/index.html?blog=' + encodeURIComponent(item.blogId)
+      : '../blog-review/index.html';
 
     var tagsHtml = (item.tags || [])
       .map(function (t) {
@@ -499,6 +499,11 @@
         if (event.target === el) {
           state.activeDetailId = null;
           renderDetailModal();
+        }
+        break;
+      case 'signout':
+        if (sessionApi && typeof sessionApi.logoutAndRedirect === 'function') {
+          sessionApi.logoutAndRedirect('../login/index.html');
         }
         break;
       default:

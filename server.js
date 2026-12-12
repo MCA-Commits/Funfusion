@@ -3,9 +3,12 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { createAuthService } = require('./server/authService.js');
 
 const PORT = Number(process.env.PORT) || 4173;
 const ROOT_DIR = __dirname;
+const SESSION_COOKIE_NAME = 'ff_session';
+const MAX_BODY_BYTES = 64 * 1024;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -21,6 +24,21 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
+const PROTECTED_HTML_PATHS = new Set([
+  '/home',
+  '/home/',
+  '/home/index.html',
+  '/watchlist-favourites',
+  '/watchlist-favourites/',
+  '/watchlist-favourites/index.html',
+  '/blog-review',
+  '/blog-review/',
+  '/blog-review/index.html'
+]);
+
+const LOGIN_HTML_PATHS = new Set(['/login', '/login/', '/login/index.html']);
+const ROOT_ENTRY_PATHS = new Set(['/', '/index.html']);
+
 function sendText(res, statusCode, message, extraHeaders) {
   res.writeHead(
     statusCode,
@@ -35,67 +53,369 @@ function sendText(res, statusCode, message, extraHeaders) {
   res.end(message);
 }
 
-function handleRequest(req, res) {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
-    return;
+function sendJson(res, statusCode, payload, extraHeaders) {
+  res.writeHead(
+    statusCode,
+    Object.assign(
+      {
+        'Content-Type': 'application/json; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store'
+      },
+      extraHeaders || {}
+    )
+  );
+  res.end(JSON.stringify(payload));
+}
+
+function sendRedirect(res, location, method, extraHeaders) {
+  res.writeHead(
+    302,
+    Object.assign(
+      {
+        Location: location,
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'X-Content-Type-Options': 'nosniff'
+      },
+      extraHeaders || {}
+    )
+  );
+  if (method === 'HEAD') {
+    res.end();
+  } else {
+    res.end(`Redirecting to ${location}`);
   }
+}
 
-  let rawPath;
-  try {
-    rawPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  } catch {
-    sendText(res, 400, 'Bad Request');
-    return;
+function parseCookies(req) {
+  const header = (req.headers && req.headers.cookie) || '';
+  const cookies = {};
+  if (!header) return cookies;
+  header.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx === -1) return;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        cookies[key] = decodeURIComponent(val);
+      } catch {
+        cookies[key] = val;
+      }
+    }
+  });
+  return cookies;
+}
+
+function extractSessionToken(req) {
+  const authHeader = (req.headers && req.headers.authorization) || '';
+  if (/^Bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^Bearer\s+/i, '').trim();
   }
+  const cookies = parseCookies(req);
+  return cookies[SESSION_COOKIE_NAME] || '';
+}
 
-  const relativePath = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '');
-  const resolvedPath = path.resolve(ROOT_DIR, relativePath);
-
-  if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {
-    sendText(res, 403, 'Forbidden');
-    return;
+function buildSessionCookie(token, maxAgeSeconds) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax'
+  ];
+  if (typeof maxAgeSeconds === 'number' && maxAgeSeconds > 0) {
+    parts.push(`Max-Age=${maxAgeSeconds}`);
   }
+  return parts.join('; ');
+}
 
-  fs.stat(resolvedPath, (statErr, stats) => {
-    if (statErr) {
-      sendText(res, 404, 'Not Found');
+function buildClearSessionCookie() {
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    if (req.body !== undefined && typeof req.on !== 'function') {
+      if (typeof req.body === 'string') {
+        try {
+          resolve(req.body ? JSON.parse(req.body) : {});
+        } catch {
+          reject(new Error('INVALID_JSON'));
+        }
+      } else {
+        resolve(req.body || {});
+      }
       return;
     }
 
-    const filePath = stats.isDirectory() ? path.join(resolvedPath, 'index.html') : resolvedPath;
-    if (!filePath.startsWith(ROOT_DIR + path.sep)) {
-      sendText(res, 403, 'Forbidden');
-      return;
-    }
+    const chunks = [];
+    let totalBytes = 0;
 
-    fs.readFile(filePath, (readErr, content) => {
-      if (readErr) {
-        sendText(res, 404, 'Not Found');
+    req.on('data', (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        reject(new Error('PAYLOAD_TOO_LARGE'));
+        if (typeof req.destroy === 'function') req.destroy();
         return;
       }
+      chunks.push(chunk);
+    });
 
-      const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, {
-        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'X-Content-Type-Options': 'nosniff'
-      });
-      if (req.method === 'HEAD') {
-        res.end();
-      } else {
-        res.end(content);
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
       }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('INVALID_JSON'));
+      }
+    });
+
+    req.on('error', () => {
+      reject(new Error('READ_ERROR'));
     });
   });
 }
 
-const server = http.createServer(handleRequest);
+function createAppServer(options) {
+  const opts = options || {};
+  const authService = opts.authService || createAuthService({ storePath: opts.authStorePath });
+
+  async function handleAuthApi(req, res, pathname) {
+    const token = extractSessionToken(req);
+
+    if (pathname === '/api/auth/session') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendJson(res, 405, { error: 'Method Not Allowed' }, { Allow: 'GET, HEAD' });
+        return;
+      }
+      const check = authService.validateSession(token);
+      if (!check.valid) {
+        const headers = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
+        sendJson(res, 401, { authenticated: false, expired: Boolean(check.expired) }, headers);
+        return;
+      }
+      sendJson(res, 200, {
+        authenticated: true,
+        user: check.user,
+        session: check.session
+      });
+      return;
+    }
+
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed' }, { Allow: 'POST' });
+      return;
+    }
+
+    if (pathname === '/api/auth/logout') {
+      authService.logout(token);
+      sendJson(
+        res,
+        200,
+        { ok: true, message: 'Signed out successfully.' },
+        { 'Set-Cookie': buildClearSessionCookie() }
+      );
+      return;
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      if (err && err.message === 'PAYLOAD_TOO_LARGE') {
+        sendJson(res, 413, { ok: false, error: 'Request payload is too large.' });
+      } else {
+        sendJson(res, 400, { ok: false, error: 'Invalid JSON request body.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/auth/register') {
+      const result = authService.register(body);
+      if (!result.ok) {
+        sendJson(res, result.status, { ok: false, code: result.code, error: result.error, errors: result.errors });
+        return;
+      }
+      sendJson(
+        res,
+        result.status,
+        { ok: true, user: result.user, session: result.session },
+        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
+      );
+      return;
+    }
+
+    if (pathname === '/api/auth/login') {
+      const result = authService.login(body);
+      if (!result.ok) {
+        sendJson(res, result.status, { ok: false, error: result.error });
+        return;
+      }
+      sendJson(
+        res,
+        result.status,
+        { ok: true, user: result.user, session: result.session },
+        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
+      );
+      return;
+    }
+
+    if (pathname === '/api/auth/social') {
+      const result = authService.socialLogin(body);
+      if (!result.ok) {
+        sendJson(res, result.status, { ok: false, error: result.error });
+        return;
+      }
+      sendJson(
+        res,
+        result.status,
+        { ok: true, user: result.user, session: result.session },
+        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
+      );
+      return;
+    }
+
+    if (pathname === '/api/auth/forgot-password') {
+      const result = authService.requestPasswordReset(body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    if (pathname === '/api/auth/reset-password') {
+      const result = authService.resetPassword(body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Auth endpoint not found.' });
+  }
+
+  function handleRequest(req, res) {
+    let rawPath;
+    let queryString = '';
+    const fullUrl = req.url || '/';
+    const qIdx = fullUrl.indexOf('?');
+    if (qIdx !== -1) {
+      queryString = fullUrl.slice(qIdx);
+    }
+
+    try {
+      rawPath = decodeURIComponent(fullUrl.split('?')[0]);
+    } catch {
+      sendText(res, 400, 'Bad Request');
+      return;
+    }
+
+    if (rawPath.startsWith('/api/auth/')) {
+      handleAuthApi(req, res, rawPath).catch(() => {
+        sendJson(res, 500, { ok: false, error: 'Internal server error.' });
+      });
+      return;
+    }
+
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendText(res, 405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
+      return;
+    }
+
+    const relativePath = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '');
+    const resolvedPath = path.resolve(ROOT_DIR, relativePath);
+
+    if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {
+      sendText(res, 403, 'Forbidden');
+      return;
+    }
+
+    // Never expose internal server code or auth data store over static HTTP.
+    const normalizedRel = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
+    if (
+      normalizedRel === 'server.js' ||
+      normalizedRel.startsWith('server/') ||
+      normalizedRel.startsWith('data/')
+    ) {
+      sendText(res, 403, 'Forbidden');
+      return;
+    }
+
+    const token = extractSessionToken(req);
+    const sessionCheck = token ? authService.validateSession(token) : { valid: false };
+    const isAuthed = Boolean(sessionCheck.valid);
+
+    if (ROOT_ENTRY_PATHS.has(rawPath)) {
+      const target = isAuthed ? '/home/index.html' : '/login/index.html';
+      sendRedirect(res, target, req.method);
+      return;
+    }
+
+    if (LOGIN_HTML_PATHS.has(rawPath)) {
+      if (isAuthed) {
+        sendRedirect(res, '/home/index.html', req.method);
+        return;
+      }
+    }
+
+    if (PROTECTED_HTML_PATHS.has(rawPath)) {
+      if (!isAuthed) {
+        const nextUrl = encodeURIComponent(rawPath + queryString);
+        const extra = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
+        sendRedirect(res, `/login/index.html?next=${nextUrl}`, req.method, extra);
+        return;
+      }
+    }
+
+    fs.stat(resolvedPath, (statErr, stats) => {
+      if (statErr) {
+        sendText(res, 404, 'Not Found');
+        return;
+      }
+
+      const filePath = stats.isDirectory() ? path.join(resolvedPath, 'index.html') : resolvedPath;
+      if (!filePath.startsWith(ROOT_DIR + path.sep)) {
+        sendText(res, 403, 'Forbidden');
+        return;
+      }
+
+      fs.readFile(filePath, (readErr, content) => {
+        if (readErr) {
+          sendText(res, 404, 'Not Found');
+          return;
+        }
+
+        const ext = path.extname(filePath).toLowerCase();
+        const headers = {
+          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+          'X-Content-Type-Options': 'nosniff'
+        };
+        if (ext === '.html') {
+          headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+        }
+        res.writeHead(200, headers);
+        if (req.method === 'HEAD') {
+          res.end();
+        } else {
+          res.end(content);
+        }
+      });
+    });
+  }
+
+  const server = http.createServer(handleRequest);
+  server.handleRequest = handleRequest;
+  server.authService = authService;
+  return server;
+}
+
+const defaultServer = createAppServer();
+defaultServer.createAppServer = createAppServer;
 
 if (require.main === module) {
-  server.listen(PORT, '127.0.0.1', () => {
+  defaultServer.listen(PORT, '127.0.0.1', () => {
     console.log(`FunFusion running at http://127.0.0.1:${PORT}`);
   });
 }
 
-server.handleRequest = handleRequest;
-module.exports = server;
+module.exports = defaultServer;

@@ -1,9 +1,18 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="ff-auth-pending">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FunFusion — Login</title>
+  <title>FunFusion — Sign In &amp; Sign Up</title>
+  <style>html.ff-auth-pending { visibility: hidden; }</style>
+  <script src="../shared/js/session.js"></script>
+  <script>
+    if (window.FunFusionSession) {
+      window.FunFusionSession.guardAuthPage({ homeUrl: '../home/index.html' });
+    } else {
+      document.documentElement.classList.remove('ff-auth-pending');
+    }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -15,7 +24,7 @@
 </head>
 <body>
   <main class="page-wrapper">
-    <section class="login-card" aria-label="FunFusion Login">
+    <section class="login-card" aria-label="FunFusion Authentication">
       <!-- Left Movie Poster Collage -->
       <div class="poster-panel" aria-hidden="true">
         <img
@@ -24,112 +33,340 @@
           class="poster-image"
         />
         <div class="poster-vignette"></div>
+        <div class="poster-overlay-copy">
+          <span class="poster-pill">Movies · Series · Editorial Reviews</span>
+          <p class="poster-tagline">Your curated cinema hub, personal watchlist, and spoiler-safe reviews.</p>
+        </div>
       </div>
 
       <!-- Right Authentication Panel -->
       <div class="auth-panel">
         <div class="auth-container">
           <header class="auth-header">
-            <a href="../index.html" class="brand-logo" aria-label="FunFusion Home">FunFusion</a>
+            <div class="brand-logo" aria-label="FunFusion">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="#ffffff">
+                  <polygon points="7,5 19,12 7,19" />
+                </svg>
+              </span>
+              <span>Fun<span class="brand-accent">Fusion</span></span>
+            </div>
+
+            <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+              <button type="button" role="tab" class="mode-tab is-active" id="tabLogin" data-mode="login" aria-selected="true">
+                Login
+              </button>
+              <button type="button" role="tab" class="mode-tab" id="tabSignup" data-mode="signup" aria-selected="false">
+                Sign Up
+              </button>
+            </div>
+
             <h1 class="auth-title" id="authTitle">Welcome Back</h1>
-            <p class="auth-subtitle" id="authSubtitle">Enter your Details</p>
+            <p class="auth-subtitle" id="authSubtitle">Sign in to access your movies, watchlist, and reviews</p>
           </header>
 
-          <div class="session-banner" id="sessionBanner" hidden>
-            <p class="session-banner-text" id="sessionBannerText"></p>
-            <div class="session-banner-actions">
-              <a href="../index.html" class="session-link-primary">Go to Home</a>
-              <button type="button" class="session-link-clear" id="signOutBtn">Sign out</button>
+          <p class="form-feedback" id="formFeedback" role="alert" aria-live="polite"></p>
+
+          <!-- LOGIN VIEW -->
+          <div class="auth-view is-active" id="loginView" data-view="login">
+            <form class="auth-form" id="loginForm" novalidate>
+              <div class="input-group">
+                <label for="loginEmail" class="field-label">Email address</label>
+                <input
+                  type="email"
+                  id="loginEmail"
+                  name="email"
+                  class="text-input"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  required
+                />
+              </div>
+
+              <div class="input-group">
+                <label for="loginPassword" class="field-label">Password</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="loginPassword"
+                    name="password"
+                    class="text-input text-input--password"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="pw-toggle-btn"
+                    data-toggle-password="loginPassword"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-options-row">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="loginRememberMe" name="rememberMe" />
+                  <span>Remember me</span>
+                </label>
+                <button type="button" class="text-link-btn" id="forgotPasswordBtn">Forgot password?</button>
+              </div>
+
+              <button type="submit" class="primary-btn" id="loginSubmitBtn">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Login</span>
+              </button>
+            </form>
+
+            <div class="divider" role="separator" aria-label="or">
+              <span>OR</span>
             </div>
-          </div>
 
-          <form class="auth-form" id="authForm" novalidate>
-            <div class="input-group">
-              <label for="emailInput" class="sr-only">Email address</label>
-              <input
-                type="email"
-                id="emailInput"
-                name="email"
-                class="text-input"
-                placeholder="Enter your Email"
-                autocomplete="email"
-                required
-              />
+            <div class="social-buttons">
+              <button type="button" class="social-btn" data-provider="Google">
+                <span class="social-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                  </svg>
+                </span>
+                <span>Continue With Google</span>
+              </button>
+
+              <button type="button" class="social-btn" data-provider="Facebook">
+                <span class="social-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <circle cx="12" cy="12" r="11" fill="#1877F2" />
+                    <path fill="#FFFFFF" d="M13.39 19v-6.38h2.14l.32-2.49h-2.46V8.54c0-.72.2-1.21 1.23-1.21h1.32V5.1c-.23-.03-1.01-.1-1.92-.1-1.9 0-3.2 1.16-3.2 3.29v1.84H8.67v2.49h2.15V19h2.57z" />
+                  </svg>
+                </span>
+                <span>Continue With Facebook</span>
+              </button>
+
+              <button type="button" class="social-btn" data-provider="Apple">
+                <span class="social-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="#111111">
+                    <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+                  </svg>
+                </span>
+                <span>Continue With Apple</span>
+              </button>
             </div>
 
-            <p class="form-feedback" id="formFeedback" role="alert" aria-live="polite"></p>
-
-            <button type="submit" class="primary-btn" id="submitBtn">Continue</button>
-          </form>
-
-          <div class="divider" role="separator" aria-label="or">
-            <span>OR</span>
+            <footer class="auth-footer">
+              <span>New to FunFusion?</span>
+              <button type="button" class="signup-link" data-switch-mode="signup">Create an account</button>
+            </footer>
           </div>
 
-          <div class="social-buttons">
-            <button type="button" class="social-btn" data-provider="Google">
-              <span class="social-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                  />
-                </svg>
-              </span>
-              <span>Continue With Google</span>
-            </button>
+          <!-- SIGN UP VIEW -->
+          <div class="auth-view" id="signupView" data-view="signup" hidden>
+            <form class="auth-form" id="signupForm" novalidate>
+              <div class="input-group">
+                <label for="signupName" class="field-label">Full name</label>
+                <input
+                  type="text"
+                  id="signupName"
+                  name="fullName"
+                  class="text-input"
+                  placeholder="Alex Mercer"
+                  autocomplete="name"
+                  required
+                  minlength="2"
+                  maxlength="80"
+                />
+              </div>
 
-            <button type="button" class="social-btn" data-provider="Facebook">
-              <span class="social-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18">
-                  <circle cx="12" cy="12" r="11" fill="#1877F2" />
-                  <path
-                    fill="#FFFFFF"
-                    d="M13.39 19v-6.38h2.14l.32-2.49h-2.46V8.54c0-.72.2-1.21 1.23-1.21h1.32V5.1c-.23-.03-1.01-.1-1.92-.1-1.9 0-3.2 1.16-3.2 3.29v1.84H8.67v2.49h2.15V19h2.57z"
-                  />
-                </svg>
-              </span>
-              <span>Continue With Facebook</span>
-            </button>
+              <div class="input-group">
+                <label for="signupEmail" class="field-label">Email address</label>
+                <input
+                  type="email"
+                  id="signupEmail"
+                  name="email"
+                  class="text-input"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  required
+                />
+              </div>
 
-            <button type="button" class="social-btn" data-provider="Apple">
-              <span class="social-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="#111111">
-                  <path
-                    d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"
+              <div class="input-group">
+                <label for="signupPassword" class="field-label">Password</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="signupPassword"
+                    name="password"
+                    class="text-input text-input--password"
+                    placeholder="Create a strong password"
+                    autocomplete="new-password"
+                    required
                   />
-                </svg>
-              </span>
-              <span>Continue With Apple</span>
-            </button>
+                  <button
+                    type="button"
+                    class="pw-toggle-btn"
+                    data-toggle-password="signupPassword"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+              </div>
+
+              <ul class="pw-rules" id="signupPwRules" aria-label="Password requirements">
+                <li data-rule="length">8+ chars</li>
+                <li data-rule="upper">Uppercase</li>
+                <li data-rule="lower">Lowercase</li>
+                <li data-rule="number">Number</li>
+                <li data-rule="special">Symbol</li>
+              </ul>
+
+              <div class="input-group">
+                <label for="signupConfirmPassword" class="field-label">Confirm password</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="signupConfirmPassword"
+                    name="confirmPassword"
+                    class="text-input text-input--password"
+                    placeholder="Re-enter your password"
+                    autocomplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="pw-toggle-btn"
+                    data-toggle-password="signupConfirmPassword"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+                <p class="match-hint" id="signupMatchHint" aria-live="polite"></p>
+              </div>
+
+              <button type="submit" class="primary-btn" id="signupSubmitBtn">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Create Account</span>
+              </button>
+            </form>
+
+            <footer class="auth-footer">
+              <span>Already have an account?</span>
+              <button type="button" class="signup-link" data-switch-mode="login">Login</button>
+            </footer>
           </div>
 
-          <p class="demo-caption">Demo authentication saved locally in your browser.</p>
+          <!-- FORGOT PASSWORD VIEW -->
+          <div class="auth-view" id="forgotView" data-view="forgot" hidden>
+            <form class="auth-form" id="forgotRequestForm" novalidate>
+              <div class="input-group">
+                <label for="forgotEmail" class="field-label">Registered email address</label>
+                <input
+                  type="email"
+                  id="forgotEmail"
+                  name="email"
+                  class="text-input"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  required
+                />
+              </div>
 
-          <footer class="auth-footer">
-            <span id="footerPrompt">Don't have an account?</span>
-            <button type="button" class="signup-link" id="toggleModeBtn">Sign up</button>
-          </footer>
+              <button type="submit" class="primary-btn" id="forgotRequestBtn">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Send Reset Code</span>
+              </button>
+            </form>
 
-          <a href="../index.html" class="guest-link">← Back to FunFusion Home</a>
+            <form class="auth-form" id="forgotResetForm" novalidate hidden>
+              <div class="demo-code-banner" id="demoCodeBanner" hidden></div>
+
+              <div class="input-group">
+                <label for="resetCodeInput" class="field-label">6-digit verification code</label>
+                <input
+                  type="text"
+                  id="resetCodeInput"
+                  name="code"
+                  class="text-input"
+                  placeholder="Enter 6-digit code"
+                  inputmode="numeric"
+                  maxlength="6"
+                  required
+                />
+              </div>
+
+              <div class="input-group">
+                <label for="resetNewPassword" class="field-label">New password</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="resetNewPassword"
+                    name="newPassword"
+                    class="text-input text-input--password"
+                    placeholder="Enter new strong password"
+                    autocomplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="pw-toggle-btn"
+                    data-toggle-password="resetNewPassword"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+              </div>
+
+              <div class="input-group">
+                <label for="resetConfirmPassword" class="field-label">Confirm new password</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="resetConfirmPassword"
+                    name="confirmPassword"
+                    class="text-input text-input--password"
+                    placeholder="Confirm new password"
+                    autocomplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    class="pw-toggle-password"
+                    data-toggle-password="resetConfirmPassword"
+                    aria-label="Show password"
+                    aria-pressed="false"
+                  >
+                    Show
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" class="primary-btn" id="resetSubmitBtn">
+                <span class="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Update Password</span>
+              </button>
+            </form>
+
+            <footer class="auth-footer">
+              <span>Remembered your password?</span>
+              <button type="button" class="signup-link" data-switch-mode="login">Back to Login</button>
+            </footer>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
-  <script src="../shared/js/session.js"></script>
   <script src="login.js"></script>
 </body>
 </html>

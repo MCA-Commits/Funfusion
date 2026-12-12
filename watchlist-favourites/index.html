@@ -1,9 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="ff-auth-pending">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FunFusion — Watchlist &amp; Favourites</title>
+    <style>html.ff-auth-pending { visibility: hidden; }</style>
+    <script src="../shared/js/session.js"></script>
+    <script>
+      if (window.FunFusionSession) {
+        window.FunFusionSession.guardProtectedPage({ loginUrl: '../login/index.html' });
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,7 +27,6 @@
 
     <div id="ff-footer-root"></div>
 
-    <script src="../shared/js/session.js"></script>
     <script src="../shared/js/catalog.js"></script>
     <script src="../shared/js/watchlist.js"></script>
     <script src="../shared/js/navbar.js"></script>
