@@ -24,13 +24,13 @@ global.CustomEvent = function CustomEvent(name, detail) {
   return { name, detail };
 };
 
-const sessionApi = require('../shared/js/session.js');
-const catalogApi = require('../shared/js/catalog.js');
-const watchlistApi = require('../shared/js/watchlist.js');
-const uiApi = require('../shared/js/toast.js');
+const sessionApi = require('../../frontend/shared/js/session.js');
+const catalogApi = require('../../frontend/shared/js/catalog.js');
+const watchlistApi = require('../../frontend/shared/js/watchlist.js');
+const uiApi = require('../../frontend/shared/js/toast.js');
 const { createDatabase } = require('../server/db.js');
 const { createAppServer } = require('../server.js');
-const blogReviewServer = require('../blog-review/server.js');
+const blogReviewServer = require('../../frontend/blog-review/server.js');
 
 // 1. Client Session tests (including expiration & safe next URLs)
 assert(sessionApi.getSession() === null, 'Session should start null');
@@ -122,9 +122,9 @@ const htmlEntries = [
   'blog-review/index.html'
 ];
 
-const rootDir = path.resolve(__dirname, '..');
+const frontendDir = path.resolve(__dirname, '..', '..', 'frontend');
 htmlEntries.forEach((relHtml) => {
-  const fullHtml = path.join(rootDir, relHtml);
+  const fullHtml = path.join(frontendDir, relHtml);
   const content = fs.readFileSync(fullHtml, 'utf8');
   const htmlDir = path.dirname(fullHtml);
   const matches = [...content.matchAll(/(?:href|src)=["']([^"'#?]+)["']/g)];
@@ -563,6 +563,9 @@ async function runServerAndAuthTests() {
     const blockedInternalPaths = [
       '/data/auth-store.json',
       '/data/funfusion.sqlite',
+      '/backend/server.js',
+      '/backend/data/funfusion.sqlite',
+      '/frontend/shared/js/session.js',
       '/server.js',
       '/server/authService.js',
       '/.git/HEAD',

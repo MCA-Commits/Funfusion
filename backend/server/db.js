@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data');
+const ROOT_LEGACY_DATA_DIR = path.resolve(__dirname, '..', '..', 'data');
 const DEFAULT_DB_PATH = path.join(DATA_DIR, 'funfusion.sqlite');
 const DEFAULT_BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const DEFAULT_LEGACY_AUTH_PATH = path.join(DATA_DIR, 'auth-store.json');
@@ -462,14 +463,21 @@ function createDatabase(options) {
   const db = new DatabaseSync(dbPath);
   initializeSchema(db);
 
+  const defaultAuthSource = fs.existsSync(DEFAULT_LEGACY_AUTH_PATH)
+    ? DEFAULT_LEGACY_AUTH_PATH
+    : path.join(ROOT_LEGACY_DATA_DIR, 'auth-store.json');
+  const defaultDataSource = fs.existsSync(DEFAULT_LEGACY_DATA_PATH)
+    ? DEFAULT_LEGACY_DATA_PATH
+    : path.join(ROOT_LEGACY_DATA_DIR, 'app-data.json');
+
   const legacyAuthPath =
     opts.legacyAuthPath !== undefined
       ? opts.legacyAuthPath
-      : (isDefaultDb ? DEFAULT_LEGACY_AUTH_PATH : null);
+      : (isDefaultDb ? defaultAuthSource : null);
   const legacyDataPath =
     opts.legacyDataPath !== undefined
       ? opts.legacyDataPath
-      : (isDefaultDb ? DEFAULT_LEGACY_DATA_PATH : null);
+      : (isDefaultDb ? defaultDataSource : null);
   const backupDir = opts.backupDir || (isMemory ? DEFAULT_BACKUP_DIR : path.join(path.dirname(dbPath), 'backups'));
 
   const migrationResult = migrateLegacyJsonIfNeeded(db, {

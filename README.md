@@ -4,11 +4,33 @@
 
 ---
 
+## Folder Structure
+
+```text
+├── frontend/                  # Client pages, UI styles, shared scripts & assets
+│   ├── index.html             # Root auth redirect entry screen
+│   ├── login/                 # Login, Signup & Password Reset UI
+│   ├── home/                  # Homepage, Hero Showcase & Movie Catalog UI
+│   ├── watchlist-favourites/  # Personal Watchlist, Favourites & Screening Progress
+│   ├── blog-review/           # Blogs & Reviews module (hosted + standalone server/tests)
+│   ├── shared/                # Shared cinema theme CSS, poster/video player, session & navbar
+│   └── package.json           # Frontend convenience scripts (`start:blogs`, `test`)
+├── backend/                   # Node.js server, APIs, SQLite storage, scripts & tests
+│   ├── server.js              # Main HTTP server (API routes + serves ../frontend statically)
+│   ├── server/                # env, SQLite db, authService, dataService, catalogService, mailer, rateLimiter
+│   ├── scripts/               # migrate-db.js, backup-db.js, sync-catalog.js
+│   ├── data/                  # Runtime SQLite database (`funfusion.sqlite`) & backups/ (gitignored)
+│   ├── tests/                 # End-to-end backend/API/security/migration tests
+│   └── package.json           # Backend scripts (`start`, `migrate`, `backup`, `sync-catalog`, `test`)
+├── .env.example               # Environment configuration template (root or backend/.env)
+└── package.json               # Unified workspace scripts (`start`, `migrate`, `test:all`)
+```
+
 ## Core Architecture & Technology Stack
 
-- **Backend (`server.js`, `server/`)**: Zero-dependency Node HTTP server enforcing route-level `302` authentication guards, `HttpOnly; SameSite=Lax` cookies, strict static-asset allowlisting, Content Security Policy (`script-src 'self'`), security headers, JSON `Content-Type` validation (`415`), and SQLite-backed sliding-window rate limiting (`429`).
-- **Database (`server/db.js`, `data/funfusion.sqlite`)**: Relational SQLite database (WAL mode, foreign keys, `IMMEDIATE` transactions) storing `users`, `sessions`, `password_reset_codes`, `rate_limits`, `movies`, `watchlists`, `blogs`, `blog_comments`, `blog_bookmarks`, `reviews`, and `review_helpful_votes`.
-- **Frontend (`login/`, `home/`, `watchlist-favourites/`, `blog-review/`, `shared/`)**: Dark cinema UI (`#090c12` / `#f20c18`), responsive grids (`320px` to `1920px`), real poster images with graceful SVG fallback, privacy-enhanced YouTube video embeds (`youtube-nocookie.com`) + Related Videos + 24s Canvas/WebAudio offline fallback preview, and accessible modals/toasts.
+- **Backend (`backend/server.js`, `backend/server/`)**: Zero-dependency Node HTTP server enforcing route-level `302` authentication guards, `HttpOnly; SameSite=Lax` cookies, strict static-asset allowlisting against `frontend/`, Content Security Policy (`script-src 'self'`), security headers, JSON `Content-Type` validation (`415`), and SQLite-backed sliding-window rate limiting (`429`).
+- **Database (`backend/server/db.js`, `backend/data/funfusion.sqlite`)**: Relational SQLite database (WAL mode, foreign keys, `IMMEDIATE` transactions) storing `users`, `sessions`, `password_reset_codes`, `rate_limits`, `movies`, `watchlists`, `blogs`, `blog_comments`, `blog_bookmarks`, `reviews`, and `review_helpful_votes`.
+- **Frontend (`frontend/login/`, `frontend/home/`, `frontend/watchlist-favourites/`, `frontend/blog-review/`, `frontend/shared/`)**: Dark cinema UI (`#090c12` / `#f20c18`), responsive grids (`320px` to `1920px`), real poster images with graceful SVG fallback, privacy-enhanced YouTube video embeds (`youtube-nocookie.com`) + Related Videos + 24s Canvas/WebAudio offline fallback preview, and accessible modals/toasts.
 
 ---
 
@@ -37,7 +59,7 @@ Key environment variables (all optional for local run):
 
 ### 2. Initialize / Migrate SQLite Database
 
-Creates a timestamped pre-migration backup of any legacy `data/auth-store.json` or `data/app-data.json` inside `data/backups/`, then initializes all tables cleanly inside SQLite:
+Creates a timestamped pre-migration backup of any legacy `auth-store.json` or `app-data.json` inside `backend/data/backups/`, then initializes all tables cleanly inside SQLite:
 
 ```bash
 npm run migrate
@@ -47,11 +69,13 @@ npm run migrate
 
 ```bash
 npm start
+# or directly inside backend/:
+# npm --prefix backend start
 ```
 
 Open `http://127.0.0.1:4173` in your browser. Unauthenticated visitors start at `/login/index.html` and redirect automatically to `/home/index.html` after signing in.
 
-*(To run the Editorial Blogs & Reviews module standalone: `npm --prefix blog-review start`.)*
+*(To run the Editorial Blogs & Reviews module standalone: `npm run start:blogs` or `npm --prefix frontend/blog-review start`.)*
 
 ---
 
@@ -61,10 +85,10 @@ Open `http://127.0.0.1:4173` in your browser. Unauthenticated visitors start at 
   ```bash
   npm run backup
   ```
-  Creates a timestamped backup inside `data/backups/`.
+  Creates a timestamped backup inside `backend/data/backups/`.
 - **Restore from Backup:**
-  Stop `node server.js`, copy the chosen `.sqlite` snapshot (and remove stale `-wal`/`-shm` files if switching files) back to `data/funfusion.sqlite`, then restart `npm start`.
-- **Optional External Catalog Sync (requires TMDB/YouTube API keys in `.env`):**
+  Stop `node backend/server.js`, copy the chosen `.sqlite` snapshot (and remove stale `-wal`/`-shm` files if switching files) back to `backend/data/funfusion.sqlite`, then restart `npm start`.
+- **Optional External Catalog Sync (requires TMDB/YouTube API keys in `.env` or `backend/.env`):**
   ```bash
   npm run sync-catalog
   ```
@@ -84,5 +108,9 @@ Open `http://127.0.0.1:4173` in your browser. Unauthenticated visitors start at 
 
 ```bash
 npm test
-npm --prefix blog-review test
+npm run test:blogs
+npm run test:all
+# Or per directory:
+npm --prefix backend test
+npm --prefix frontend test
 ```

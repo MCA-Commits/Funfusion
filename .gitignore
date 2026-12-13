@@ -4,6 +4,8 @@ node_modules/
 # Environment variables & local secrets
 .env
 .env.*
+backend/.env
+backend/.env.*
 !.env.example
 
 # Runtime databases, legacy JSON stores & backups
@@ -13,6 +15,12 @@ data/*.sqlite-shm
 data/*.db
 data/*.json
 data/backups/
+backend/data/*.sqlite
+backend/data/*.sqlite-wal
+backend/data/*.sqlite-shm
+backend/data/*.db
+backend/data/*.json
+backend/data/backups/
 
 # Logs & OS clutter
 *.log

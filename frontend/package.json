@@ -1,0 +1,11 @@
+{
+  "name": "funfusion-frontend",
+  "version": "1.1.0",
+  "description": "FunFusion client pages (Login, Home, Watchlist & Favourites, Blogs & Reviews) and shared UI assets.",
+  "scripts": {
+    "start:blogs": "node blog-review/server.js",
+    "test": "node blog-review/tests/store.test.js",
+    "test:blogs": "node blog-review/tests/store.test.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "funfusion-backend",
+  "version": "1.1.0",
+  "description": "FunFusion Node.js backend API, authentication, SQLite storage, and static frontend server.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node scripts/migrate-db.js",
+    "backup": "node scripts/backup-db.js",
+    "sync-catalog": "node scripts/sync-catalog.js",
+    "test": "node tests/funfusion.test.js"
+  },
+  "license": "MIT"
+}

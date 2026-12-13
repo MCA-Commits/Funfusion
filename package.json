@@ -1,16 +1,18 @@
 {
   "name": "funfusion",
   "version": "1.1.0",
-  "description": "FunFusion — Modular Entertainment, Movies, TV Shows, Blogs & Reviews, and Watchlist web application with Node.js + SQLite.",
-  "main": "server.js",
+  "description": "FunFusion — Modular Entertainment, Movies, TV Shows, Blogs & Reviews, and Watchlist web application with separated frontend/ and backend/ directories.",
+  "main": "backend/server.js",
   "scripts": {
-    "start": "node server.js",
-    "migrate": "node scripts/migrate-db.js",
-    "backup": "node scripts/backup-db.js",
-    "sync-catalog": "node scripts/sync-catalog.js",
-    "test": "node tests/funfusion.test.js",
-    "test:blogs": "node blog-review/tests/store.test.js",
-    "test:all": "node tests/funfusion.test.js && node blog-review/tests/store.test.js"
+    "start": "node backend/server.js",
+    "start:backend": "node backend/server.js",
+    "start:blogs": "node frontend/blog-review/server.js",
+    "migrate": "node backend/scripts/migrate-db.js",
+    "backup": "node backend/scripts/backup-db.js",
+    "sync-catalog": "node backend/scripts/sync-catalog.js",
+    "test": "node backend/tests/funfusion.test.js",
+    "test:blogs": "node frontend/blog-review/tests/store.test.js",
+    "test:all": "node backend/tests/funfusion.test.js && node frontend/blog-review/tests/store.test.js"
   },
   "keywords": [
     "entertainment",

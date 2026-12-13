@@ -3,14 +3,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
+const BACKEND_DIR = path.resolve(__dirname, '..');
+const REPO_ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-/**
- * Parse a local .env file without overwriting variables already provided by the process environment.
- */
-function loadDotEnv(envPath) {
-  const targetPath = envPath || path.join(ROOT_DIR, '.env');
-  if (!fs.existsSync(targetPath)) return;
+function loadSingleDotEnv(targetPath) {
+  if (!targetPath || !fs.existsSync(targetPath)) return;
 
   try {
     const content = fs.readFileSync(targetPath, 'utf8');
@@ -35,6 +32,18 @@ function loadDotEnv(envPath) {
   } catch {
     // Ignore unreadable .env files gracefully.
   }
+}
+
+/**
+ * Parse local .env files (backend/.env first, then repository root .env) without overwriting process.env.
+ */
+function loadDotEnv(envPath) {
+  if (envPath) {
+    loadSingleDotEnv(envPath);
+    return;
+  }
+  loadSingleDotEnv(path.join(BACKEND_DIR, '.env'));
+  loadSingleDotEnv(path.join(REPO_ROOT_DIR, '.env'));
 }
 
 loadDotEnv();

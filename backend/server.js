@@ -9,8 +9,8 @@ const { createAuthService } = require('./server/authService.js');
 const { createDataService } = require('./server/dataService.js');
 const { createCatalogService } = require('./server/catalogService.js');
 
-const ROOT_DIR = __dirname;
-const REAL_ROOT_DIR = fs.realpathSync(ROOT_DIR);
+const BACKEND_DIR = __dirname;
+const DEFAULT_PUBLIC_DIR = path.resolve(BACKEND_DIR, '..', 'frontend');
 const SESSION_COOKIE_NAME = 'ff_session';
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -280,6 +280,8 @@ function readJsonBody(req) {
 
 function createAppServer(options) {
   const opts = options || {};
+  const PUBLIC_DIR = opts.publicDir ? path.resolve(opts.publicDir) : DEFAULT_PUBLIC_DIR;
+  const REAL_PUBLIC_DIR = fs.realpathSync(PUBLIC_DIR);
   const cfg = Object.assign(getConfig(), opts.config || {});
   const dbWrapper =
     opts.dbWrapper ||
@@ -750,9 +752,9 @@ function createAppServer(options) {
     }
 
     const relativePath = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '');
-    const resolvedPath = path.resolve(ROOT_DIR, relativePath);
+    const resolvedPath = path.resolve(PUBLIC_DIR, relativePath);
 
-    if (resolvedPath !== ROOT_DIR && !resolvedPath.startsWith(ROOT_DIR + path.sep)) {
+    if (resolvedPath !== PUBLIC_DIR && !resolvedPath.startsWith(PUBLIC_DIR + path.sep)) {
       sendText(res, 403, 'Forbidden');
       return;
     }
@@ -784,7 +786,7 @@ function createAppServer(options) {
       }
     }
 
-    const normalizedDirectRel = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
+    const normalizedDirectRel = path.relative(PUBLIC_DIR, resolvedPath).replace(/\\/g, '/');
     const isDirShortcut = PROTECTED_HTML_PATHS.has(rawPath) || LOGIN_HTML_PATHS.has(rawPath);
     if (!isDirShortcut && !isAllowedPublicPath(normalizedDirectRel)) {
       sendText(res, 403, 'Forbidden');
@@ -806,12 +808,12 @@ function createAppServer(options) {
         return;
       }
 
-      if (!realFile.startsWith(REAL_ROOT_DIR + path.sep)) {
+      if (!realFile.startsWith(REAL_PUBLIC_DIR + path.sep)) {
         sendText(res, 403, 'Forbidden');
         return;
       }
 
-      const normalizedRel = path.relative(REAL_ROOT_DIR, realFile).replace(/\\/g, '/');
+      const normalizedRel = path.relative(REAL_PUBLIC_DIR, realFile).replace(/\\/g, '/');
       if (!isAllowedPublicPath(normalizedRel)) {
         sendText(res, 403, 'Forbidden');
         return;
