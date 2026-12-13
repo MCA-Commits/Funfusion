@@ -1,11 +1,22 @@
 {
   "name": "funfusion-frontend",
-  "version": "1.1.0",
-  "description": "FunFusion client pages (Login, Home, Watchlist & Favourites, Blogs & Reviews) and shared UI assets.",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FunFusion React.js client (Login, Home, Movies Catalog, Movie Details, Watchlist & Favourites, Blogs & Reviews, Video Player, Profile).",
   "scripts": {
-    "start:blogs": "node blog-review/server.js",
-    "test": "node blog-review/tests/store.test.js",
-    "test:blogs": "node blog-review/tests/store.test.js"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.1.0"
   },
   "license": "MIT"
 }
