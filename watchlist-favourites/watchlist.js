@@ -601,5 +601,12 @@
     render(false);
   });
 
+  window.addEventListener('funfusion:catalog-change', function () {
+    render(true);
+  });
+
   render(false);
+  if (typeof catalogApi.syncFromServer === 'function') {
+    catalogApi.syncFromServer();
+  }
 })();

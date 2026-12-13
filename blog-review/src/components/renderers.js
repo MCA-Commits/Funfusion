@@ -84,6 +84,9 @@
             '<button type="button" class="br-link-btn" data-action="reset-demo" title="Restore original sample blogs and reviews">Reset Demo Data</button>' +
           '</div>' +
         '</div>' +
+        (ui.errorBanner
+          ? '<div class="br-error-banner" role="alert"><span>' + escapeHtml(ui.errorBanner) + '</span><button type="button" class="br-link-btn" data-action="dismiss-error">Dismiss</button></div>'
+          : '') +
       '</header>'
     );
   }
@@ -141,7 +144,7 @@
         '</div>' +
         '<div class="br-blog-body">' +
           '<div class="br-blog-meta-top">' +
-            '<span>' + escapeHtml(formatDate(blog.publishedAt)) + '</span>' +
+            '<span>' + escapeHtml(formatDate(blog.publishedAt)) + (blog.updatedAt ? ' (edited)' : '') + '</span>' +
             '<span>•</span>' +
             '<span>' + escapeHtml(blog.readTime) + '</span>' +
           '</div>' +
@@ -162,7 +165,8 @@
             '</div>' +
             '<div class="br-card-actions">' +
               (blog.isUserCreated
-                ? '<button type="button" class="br-icon-danger" data-action="delete-blog" data-id="' + escapeHtml(blog.id) + '" title="Delete blog post">Delete</button>'
+                ? '<button type="button" class="br-icon-edit" data-action="open-edit-blog" data-id="' + escapeHtml(blog.id) + '" title="Edit blog post">Edit</button>' +
+                  '<button type="button" class="br-icon-danger" data-action="delete-blog" data-id="' + escapeHtml(blog.id) + '" title="Delete blog post">Delete</button>'
                 : '') +
               '<button type="button" class="br-btn br-btn--sm br-btn--secondary br-btn--comments" data-action="read-blog" data-id="' + escapeHtml(blog.id) + '">' +
                 'Read (' + commentCount + ')' +
@@ -290,11 +294,12 @@
             '<span class="br-role-pill br-role-pill--' + (review.reviewerType === 'Critic' ? 'critic' : 'audience') + '">' +
               escapeHtml(review.reviewerType) +
             '</span>' +
-            '<span class="br-review-date">' + escapeHtml(formatDate(review.createdAt)) + '</span>' +
+            '<span class="br-review-date">' + escapeHtml(formatDate(review.createdAt)) + (review.updatedAt ? ' (edited)' : '') + '</span>' +
           '</div>' +
           '<div class="br-card-actions">' +
             (review.isUserCreated
-              ? '<button type="button" class="br-icon-danger" data-action="delete-review" data-id="' + escapeHtml(review.id) + '">Delete</button>'
+              ? '<button type="button" class="br-icon-edit" data-action="open-edit-review" data-id="' + escapeHtml(review.id) + '">Edit</button>' +
+                '<button type="button" class="br-icon-danger" data-action="delete-review" data-id="' + escapeHtml(review.id) + '">Delete</button>'
               : '') +
             '<button type="button" class="br-helpful-btn' + (isHelpful ? ' br-helpful-btn--active' : '') + '" ' +
             'data-action="toggle-helpful" data-id="' + escapeHtml(review.id) + '" ' +
@@ -337,7 +342,7 @@
     return html;
   }
 
-  function renderReadBlogModal(blog, isBookmarked) {
+  function renderReadBlogModal(blog, isBookmarked, defaultCommentAuthor, authorLocked) {
     if (!blog) return '';
     var paragraphsHtml = (blog.content || [])
       .map(function (p) {
@@ -359,7 +364,12 @@
               '<div class="br-comment-item">' +
                 '<div class="br-comment-head">' +
                   '<strong>' + escapeHtml(c.author) + '</strong>' +
-                  '<span>' + escapeHtml(formatDate(c.createdAt)) + '</span>' +
+                  '<div class="br-comment-actions">' +
+                    '<span>' + escapeHtml(formatDate(c.createdAt)) + '</span>' +
+                    (c.isUserCreated
+                      ? '<button type="button" class="br-icon-danger" data-action="delete-comment" data-blog-id="' + escapeHtml(blog.id) + '" data-id="' + escapeHtml(c.id) + '">Delete</button>'
+                      : '') +
+                  '</div>' +
                 '</div>' +
                 '<p>' + escapeHtml(c.text) + '</p>' +
               '</div>'
@@ -367,6 +377,8 @@
           })
           .join('')
       : '<p class="br-muted">No comments yet. Start the discussion below.</p>';
+
+    var lockedName = defaultCommentAuthor ? String(defaultCommentAuthor) : '';
 
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
@@ -391,7 +403,7 @@
             '<div class="br-article-byline">' +
               '<span>By <strong>' + escapeHtml(blog.author) + '</strong> (' + escapeHtml(blog.authorRole || 'Contributor') + ')</span>' +
               '<span>•</span>' +
-              '<span>' + escapeHtml(formatDate(blog.publishedAt)) + '</span>' +
+              '<span>' + escapeHtml(formatDate(blog.publishedAt)) + (blog.updatedAt ? ' · Updated ' + escapeHtml(formatDate(blog.updatedAt)) : '') + '</span>' +
             '</div>' +
             (blog.mediaMeta
               ? '<div class="br-media-fact-strip">' +
@@ -408,7 +420,7 @@
               '<div class="br-comments-list">' + commentsHtml + '</div>' +
               '<form class="br-form br-comment-form" data-form="add-comment" data-blog-id="' + escapeHtml(blog.id) + '">' +
                 '<div class="br-form-row">' +
-                  '<input type="text" name="author" class="br-input" placeholder="Your name" required maxlength="50" />' +
+                  '<input type="text" name="author" class="br-input" placeholder="Your name" value="' + escapeHtml(lockedName) + '"' + (authorLocked && lockedName ? ' readonly' : '') + ' required maxlength="50" />' +
                 '</div>' +
                 '<div class="br-form-row">' +
                   '<textarea name="text" class="br-textarea" rows="3" placeholder="Share your thoughts on this article..." required maxlength="500"></textarea>' +
@@ -422,23 +434,31 @@
     );
   }
 
-  function renderWriteReviewModal(prefill) {
+  function renderWriteReviewModal(prefill, authorLocked) {
     var draft = prefill || {};
+    var isEdit = Boolean(draft.editId);
     var currentYear = new Date().getFullYear();
     var mediaTitle = draft.mediaTitle ? String(draft.mediaTitle) : '';
     var mediaType = draft.mediaType === 'TV Shows' ? 'TV Shows' : 'Movies';
     var rawYear = Number(draft.releaseYear);
     var releaseYear = rawYear >= 1900 && rawYear <= 2035 ? Math.round(rawYear) : currentYear;
+    var ratingVal = Math.min(5, Math.max(1, Math.round(Number(draft.rating) || 5)));
+    var headline = draft.headline ? String(draft.headline) : '';
+    var bodyText = draft.body ? String(draft.body) : '';
+    var prosText = Array.isArray(draft.pros) ? draft.pros.join(', ') : String(draft.pros || '');
+    var consText = Array.isArray(draft.cons) ? draft.cons.join(', ') : String(draft.cons || '');
     var reviewerName = draft.reviewerName ? String(draft.reviewerName) : '';
+    var reviewerType = draft.reviewerType === 'Critic' ? 'Critic' : 'Audience';
+    var containsSpoiler = Boolean(draft.containsSpoiler);
 
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-review-title">' +
           '<div class="br-modal-header">' +
-            '<h2 id="br-write-review-title" class="br-modal-title">Write a Movie or TV Review</h2>' +
+            '<h2 id="br-write-review-title" class="br-modal-title">' + (isEdit ? 'Edit Review' : 'Write a Movie or TV Review') + '</h2>' +
             '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
-          '<form class="br-form br-modal-scroll" data-form="submit-review">' +
+          '<form class="br-form br-modal-scroll" data-form="submit-review"' + (isEdit ? ' data-edit-id="' + escapeHtml(draft.editId) + '"' : '') + '>' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Movie or TV Show Title *</span>' +
@@ -458,50 +478,50 @@
               '<label class="br-field">' +
                 '<span>Rating (1–5 Stars) *</span>' +
                 '<select name="rating" class="br-select">' +
-                  '<option value="5">5 ★ — Masterpiece</option>' +
-                  '<option value="4">4 ★ — Great Watch</option>' +
-                  '<option value="3">3 ★ — Solid / Mixed</option>' +
-                  '<option value="2">2 ★ — Underwhelming</option>' +
-                  '<option value="1">1 ★ — Skip It</option>' +
+                  '<option value="5"' + (ratingVal === 5 ? ' selected' : '') + '>5 ★ — Masterpiece</option>' +
+                  '<option value="4"' + (ratingVal === 4 ? ' selected' : '') + '>4 ★ — Great Watch</option>' +
+                  '<option value="3"' + (ratingVal === 3 ? ' selected' : '') + '>3 ★ — Solid / Mixed</option>' +
+                  '<option value="2"' + (ratingVal === 2 ? ' selected' : '') + '>2 ★ — Underwhelming</option>' +
+                  '<option value="1"' + (ratingVal === 1 ? ' selected' : '') + '>1 ★ — Skip It</option>' +
                 '</select>' +
               '</label>' +
             '</div>' +
             '<label class="br-field">' +
               '<span>Review Headline *</span>' +
-              '<input type="text" name="headline" class="br-input" placeholder="Sum up your verdict in one sharp line" required maxlength="140" />' +
+              '<input type="text" name="headline" class="br-input" placeholder="Sum up your verdict in one sharp line" value="' + escapeHtml(headline) + '" required maxlength="140" />' +
             '</label>' +
             '<label class="br-field">' +
               '<span>Full Review *</span>' +
-              '<textarea name="body" class="br-textarea" rows="4" placeholder="What worked, what stood out, and who would enjoy it?" required maxlength="1200"></textarea>' +
+              '<textarea name="body" class="br-textarea" rows="4" placeholder="What worked, what stood out, and who would enjoy it?" required maxlength="1200">' + escapeHtml(bodyText) + '</textarea>' +
             '</label>' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Pros (comma separated)</span>' +
-                '<input type="text" name="pros" class="br-input" placeholder="Great pacing, Strong soundtrack" />' +
+                '<input type="text" name="pros" class="br-input" placeholder="Great pacing, Strong soundtrack" value="' + escapeHtml(prosText) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Cons (comma separated)</span>' +
-                '<input type="text" name="cons" class="br-input" placeholder="Slow middle act" />' +
+                '<input type="text" name="cons" class="br-input" placeholder="Slow middle act" value="' + escapeHtml(consText) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Your Name *</span>' +
-                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" value="' + escapeHtml(reviewerName) + '" required maxlength="50" />' +
+                '<input type="text" name="reviewerName" class="br-input" placeholder="Alex Mercer" value="' + escapeHtml(reviewerName) + '"' + (authorLocked && reviewerName ? ' readonly' : '') + ' required maxlength="50" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Reviewer Role</span>' +
                 '<select name="reviewerType" class="br-select">' +
-                  '<option value="Audience">Audience</option>' +
-                  '<option value="Critic">Critic</option>' +
+                  '<option value="Audience"' + (reviewerType === 'Audience' ? ' selected' : '') + '>Audience</option>' +
+                  '<option value="Critic"' + (reviewerType === 'Critic' ? ' selected' : '') + '>Critic</option>' +
                 '</select>' +
               '</label>' +
             '</div>' +
             '<label class="br-checkbox-row">' +
-              '<input type="checkbox" name="containsSpoiler" />' +
+              '<input type="checkbox" name="containsSpoiler"' + (containsSpoiler ? ' checked' : '') + ' />' +
               '<span>Contains plot spoilers (blur review body until clicked)</span>' +
             '</label>' +
             '<div class="br-form-actions">' +
               '<button type="button" class="br-btn br-btn--ghost" data-action="close-modal">Cancel</button>' +
-              '<button type="submit" class="br-btn br-btn--primary">Publish Review</button>' +
+              '<button type="submit" class="br-btn br-btn--primary">' + (isEdit ? 'Save Changes' : 'Publish Review') + '</button>' +
             '</div>' +
           '</form>' +
         '</div>' +
@@ -509,67 +529,80 @@
     );
   }
 
-  function renderWriteBlogModal() {
+  function renderWriteBlogModal(prefill, authorLocked) {
+    var draft = prefill || {};
+    var isEdit = Boolean(draft.editId);
     var currentYear = new Date().getFullYear();
+    var titleVal = draft.title ? String(draft.title) : '';
+    var categoryVal = draft.category === 'TV Shows' ? 'TV Shows' : 'Movies';
+    var subCategoryVal = draft.subCategory ? String(draft.subCategory) : 'Deep Dive';
+    var subjectVal = draft.mediaMeta && draft.mediaMeta.subject ? String(draft.mediaMeta.subject) : (draft.subject || '');
+    var rawYear = Number((draft.mediaMeta && draft.mediaMeta.releaseYear) || draft.releaseYear);
+    var releaseYear = rawYear >= 1900 && rawYear <= 2035 ? Math.round(rawYear) : currentYear;
+    var excerptVal = draft.excerpt ? String(draft.excerpt) : '';
+    var contentVal = Array.isArray(draft.content) ? draft.content.join('\n\n') : String(draft.content || '');
+    var tagsVal = Array.isArray(draft.tags) ? draft.tags.join(', ') : String(draft.tags || '');
+    var authorVal = draft.author ? String(draft.author) : '';
+
     return (
       '<div class="br-modal-backdrop" data-action="close-modal-backdrop">' +
         '<div class="br-modal" role="dialog" aria-modal="true" aria-labelledby="br-write-blog-title">' +
           '<div class="br-modal-header">' +
-            '<h2 id="br-write-blog-title" class="br-modal-title">Publish Editorial Blog</h2>' +
+            '<h2 id="br-write-blog-title" class="br-modal-title">' + (isEdit ? 'Edit Editorial Blog' : 'Publish Editorial Blog') + '</h2>' +
             '<button type="button" class="br-modal-close ff-icon" data-action="close-modal" aria-label="Close modal"></button>' +
           '</div>' +
-          '<form class="br-form br-modal-scroll" data-form="submit-blog">' +
+          '<form class="br-form br-modal-scroll" data-form="submit-blog"' + (isEdit ? ' data-edit-id="' + escapeHtml(draft.editId) + '"' : '') + '>' +
             '<label class="br-field">' +
               '<span>Article Title *</span>' +
-              '<input type="text" name="title" class="br-input" placeholder="e.g., Why Practical Effects Still Captivate Audiences" required maxlength="140" />' +
+              '<input type="text" name="title" class="br-input" placeholder="e.g., Why Practical Effects Still Captivate Audiences" value="' + escapeHtml(titleVal) + '" required maxlength="140" />' +
             '</label>' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Category *</span>' +
                 '<select name="category" class="br-select">' +
-                  '<option value="Movies">Movies</option>' +
-                  '<option value="TV Shows">TV Shows</option>' +
+                  '<option value="Movies"' + (categoryVal === 'Movies' ? ' selected' : '') + '>Movies</option>' +
+                  '<option value="TV Shows"' + (categoryVal === 'TV Shows' ? ' selected' : '') + '>TV Shows</option>' +
                 '</select>' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Format / Sub-category</span>' +
                 '<select name="subCategory" class="br-select">' +
-                  '<option value="Deep Dive">Deep Dive</option>' +
-                  '<option value="Analysis">Analysis</option>' +
-                  '<option value="Feature">Feature</option>' +
-                  '<option value="News & Features">News &amp; Features</option>' +
+                  '<option value="Deep Dive"' + (subCategoryVal === 'Deep Dive' ? ' selected' : '') + '>Deep Dive</option>' +
+                  '<option value="Analysis"' + (subCategoryVal === 'Analysis' ? ' selected' : '') + '>Analysis</option>' +
+                  '<option value="Feature"' + (subCategoryVal === 'Feature' ? ' selected' : '') + '>Feature</option>' +
+                  '<option value="News & Features"' + (subCategoryVal === 'News & Features' ? ' selected' : '') + '>News &amp; Features</option>' +
                 '</select>' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Featured Movie / Show</span>' +
-                '<input type="text" name="subject" class="br-input" placeholder="e.g., Dune: Part Two" maxlength="80" />' +
+                '<input type="text" name="subject" class="br-input" placeholder="e.g., Dune: Part Two" value="' + escapeHtml(subjectVal) + '" maxlength="80" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Release Year</span>' +
-                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + currentYear + '" />' +
+                '<input type="number" name="releaseYear" class="br-input" min="1900" max="2035" value="' + escapeHtml(releaseYear) + '" />' +
               '</label>' +
             '</div>' +
             '<label class="br-field">' +
               '<span>Short Excerpt *</span>' +
-              '<input type="text" name="excerpt" class="br-input" placeholder="One or two sentences summarizing the article" required maxlength="220" />' +
+              '<input type="text" name="excerpt" class="br-input" placeholder="One or two sentences summarizing the article" value="' + escapeHtml(excerptVal) + '" required maxlength="220" />' +
             '</label>' +
             '<label class="br-field">' +
               '<span>Article Body (separate paragraphs with a blank line) *</span>' +
-              '<textarea name="content" class="br-textarea" rows="6" placeholder="Write your essay or editorial feature..." required maxlength="5000"></textarea>' +
+              '<textarea name="content" class="br-textarea" rows="6" placeholder="Write your essay or editorial feature..." required maxlength="5000">' + escapeHtml(contentVal) + '</textarea>' +
             '</label>' +
             '<div class="br-form-grid">' +
               '<label class="br-field">' +
                 '<span>Tags (comma separated)</span>' +
-                '<input type="text" name="tags" class="br-input" placeholder="Sci-Fi, Directing, Sound" />' +
+                '<input type="text" name="tags" class="br-input" placeholder="Sci-Fi, Directing, Sound" value="' + escapeHtml(tagsVal) + '" />' +
               '</label>' +
               '<label class="br-field">' +
                 '<span>Author Name *</span>' +
-                '<input type="text" name="author" class="br-input" placeholder="Maya Lin" required maxlength="50" />' +
+                '<input type="text" name="author" class="br-input" placeholder="Maya Lin" value="' + escapeHtml(authorVal) + '"' + (authorLocked && authorVal ? ' readonly' : '') + ' required maxlength="50" />' +
               '</label>' +
             '</div>' +
             '<div class="br-form-actions">' +
               '<button type="button" class="br-btn br-btn--ghost" data-action="close-modal">Cancel</button>' +
-              '<button type="submit" class="br-btn br-btn--primary">Publish Article</button>' +
+              '<button type="submit" class="br-btn br-btn--primary">' + (isEdit ? 'Save Changes' : 'Publish Article') + '</button>' +
             '</div>' +
           '</form>' +
         '</div>' +

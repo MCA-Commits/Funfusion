@@ -33,6 +33,19 @@
     return null;
   }
 
+  function getUiApi() {
+    if (global && global.FunFusionUI) return global.FunFusionUI;
+    if (typeof globalThis !== 'undefined' && globalThis.FunFusionUI) return globalThis.FunFusionUI;
+    return null;
+  }
+
+  function showSyncError(message) {
+    var ui = getUiApi();
+    if (ui && typeof ui.showToast === 'function') {
+      ui.showToast({ message: message, variant: 'error' });
+    }
+  }
+
   function getActiveStorageKey() {
     var sessionApi = getSessionApi();
     if (sessionApi && typeof sessionApi.getScopedStorageKey === 'function') {
@@ -91,26 +104,6 @@
     }
   }
 
-  function pushToServer(normalized) {
-    var sessionApi = getSessionApi();
-    if (!isHttpOrigin() || typeof global.fetch !== 'function') return Promise.resolve(null);
-    if (sessionApi && !sessionApi.isAuthenticated()) return Promise.resolve(null);
-
-    return global
-      .fetch('/api/watchlist', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(normalized)
-      })
-      .then(function (res) {
-        return res.ok ? res.json() : null;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
   function saveLocalOnly(nextState) {
     var normalized = normalizeState(nextState);
     var storage = getStorage();
@@ -125,9 +118,46 @@
     return normalized;
   }
 
+  function pushToServer(normalized, previousState) {
+    var sessionApi = getSessionApi();
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') return Promise.resolve(null);
+    if (sessionApi && !sessionApi.isAuthenticated()) return Promise.resolve(null);
+
+    return global
+      .fetch('/api/watchlist', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(normalized)
+      })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || data.ok === false) {
+            if (previousState) {
+              saveLocalOnly(previousState);
+            }
+            showSyncError((data && data.error) || 'Could not sync watchlist changes with the server.');
+            return null;
+          }
+          if (data.watchlist) {
+            saveLocalOnly(data.watchlist);
+          }
+          return data;
+        });
+      })
+      .catch(function () {
+        if (previousState) {
+          saveLocalOnly(previousState);
+        }
+        showSyncError('Network error while saving watchlist changes.');
+        return null;
+      });
+  }
+
   function writeState(nextState) {
+    var previousState = readState();
     var normalized = saveLocalOnly(nextState);
-    pushToServer(normalized);
+    pushToServer(normalized, previousState);
     return normalized;
   }
 
@@ -146,14 +176,15 @@
         cache: 'no-store'
       })
       .then(function (res) {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then(function (data) {
-        if (data && data.ok && data.watchlist) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || !data.ok || !data.watchlist) {
+            if (res.status >= 500) {
+              showSyncError((data && data.error) || 'Could not load watchlist from server.');
+            }
+            return readState();
+          }
           return saveLocalOnly(data.watchlist);
-        }
-        return readState();
+        });
       })
       .catch(function () {
         return readState();

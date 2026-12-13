@@ -201,7 +201,11 @@
         return {};
       }).then(function (data) {
         if (!res.ok || data.ok === false) {
-          throw new Error(data.error || 'Authentication request failed.');
+          var retryNote =
+            res.status === 429 && data.retryAfterSeconds && (!data.error || data.error.indexOf(String(data.retryAfterSeconds)) === -1)
+              ? ' (Wait ' + data.retryAfterSeconds + 's)'
+              : '';
+          throw new Error((data.error || 'Authentication request failed.') + retryNote);
         }
         return data;
       });
@@ -398,8 +402,14 @@
           setButtonLoading(forgotRequestBtn, false, 'Sending code...', 'Send Reset Code');
           forgotRequestForm.hidden = true;
           forgotResetForm.hidden = false;
-          if (demoCodeBanner && data.demoResetCode) {
-            demoCodeBanner.textContent = 'Demo verification code: ' + data.demoResetCode + ' (valid 10 min)';
+          if (demoCodeBanner) {
+            if (data.deliveryMode === 'smtp') {
+              demoCodeBanner.textContent = 'Verification code sent to ' + email + '. Check your inbox and enter the 6-digit code below.';
+            } else if (data.deliveryMode === 'console') {
+              demoCodeBanner.textContent = 'Local development mode: check the FunFusion server terminal for your 6-digit verification code (valid 10 min).';
+            } else {
+              demoCodeBanner.textContent = 'Check your configured email/delivery channel for the 6-digit verification code.';
+            }
             demoCodeBanner.hidden = false;
           }
           showFeedback(data.message || 'Verification code generated.', true);
@@ -472,30 +482,43 @@
     });
   }
 
-  // Social quick sign-in
+  var oauthProviders = { google: false, facebook: false, apple: false };
+
+  function loadOAuthProviders() {
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    fetch('/api/auth/providers', { method: 'GET', credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.ok && data.providers) {
+          oauthProviders = data.providers;
+        }
+      })
+      .catch(function () {});
+  }
+
+  loadOAuthProviders();
+
+  // Social / OAuth sign-in
   socialButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       clearFeedback();
       var provider = btn.getAttribute('data-provider');
-      var rememberMe = Boolean(loginRememberMe && loginRememberMe.checked);
-      setAllAuthButtonsDisabled(true);
-      showFeedback('Connecting with ' + provider + '...', true);
+      var key = String(provider || '').toLowerCase();
 
-      apiPost('/api/auth/social', {
-        provider: provider,
-        rememberMe: rememberMe
-      })
-        .then(function (data) {
-          completeAuthentication(data, 'signin');
-        })
-        .catch(function (err) {
-          setAllAuthButtonsDisabled(false);
-          showFeedback(err.message || 'Social sign-in failed.');
-        });
+      if (key === 'google' && oauthProviders.google) {
+        setAllAuthButtonsDisabled(true);
+        showFeedback('Redirecting to Google sign-in...', true);
+        window.location.href = '/api/auth/oauth/google';
+        return;
+      }
+
+      showFeedback(
+        provider + ' OAuth sign-in requires external provider keys in .env. Please sign in or create an account using your personal email.'
+      );
     });
   });
 
-  // Check initial URL query params (?mode=signup, ?reason=expired)
+  // Check initial URL query params (?mode=signup, ?reason=expired, ?error=...)
   try {
     var params = new URLSearchParams(window.location.search);
     if (params.get('mode') === 'signup') {
@@ -505,6 +528,8 @@
     }
     if (params.get('reason') === 'expired') {
       showFeedback('Your session expired. Please sign in again.');
+    } else if (params.get('error')) {
+      showFeedback(params.get('error'));
     }
   } catch (_) {
     switchMode('login');

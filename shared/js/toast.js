@@ -34,9 +34,13 @@
     if (!region) return;
     dismissToast();
 
+    var variant = opts.variant === 'error' || opts.variant === 'success' || opts.variant === 'warn'
+      ? opts.variant
+      : 'info';
+
     var toast = document.createElement('div');
-    toast.className = 'ff-toast';
-    toast.setAttribute('role', 'status');
+    toast.className = 'ff-toast ff-toast--' + variant;
+    toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
 
     var textSpan = document.createElement('span');
     textSpan.className = 'ff-toast-message';
@@ -69,7 +73,7 @@
     toast.appendChild(actionsWrap);
     region.appendChild(toast);
 
-    var duration = Number(opts.duration) || (typeof opts.onUndo === 'function' ? 5000 : 3200);
+    var duration = Number(opts.duration) || (variant === 'error' || typeof opts.onUndo === 'function' ? 5000 : 3200);
     hideTimer = global.setTimeout(dismissToast, duration);
   }
 

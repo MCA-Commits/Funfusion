@@ -7,9 +7,21 @@ body.wl-vault-body {
 }
 
 .wl-page {
-  max-width: 1240px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 28px 20px 52px;
+}
+
+@media (min-width: 1360px) {
+  .wl-page {
+    max-width: 1380px;
+  }
+}
+
+@media (min-width: 1680px) {
+  .wl-page {
+    max-width: 1640px;
+  }
 }
 
 .wl-header {
@@ -381,8 +393,27 @@ body.wl-vault-body {
 /* Unique Vault Bento Grid & Animated Cards */
 .wl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
+}
+
+@media (min-width: 1360px) {
+  .wl-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1680px) {
+  .wl-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .wl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
 }
 
 .wl-card {
@@ -742,6 +773,7 @@ body.wl-vault-body {
   .wl-controls { width: 100%; }
   .wl-search, .wl-select { width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
   .wl-util-btn, .wl-pill { min-height: 36px; }
+  .wl-grid { grid-template-columns: 1fr; gap: 14px; }
   .wl-poster-wrap { height: 155px; }
   .wl-action-btn { min-height: 38px; padding: 7px 11px; }
 }

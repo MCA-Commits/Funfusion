@@ -88,7 +88,10 @@
       searchQuery: typeof opts.initialSearch === 'string' ? opts.initialSearch : '',
       revealedSpoilerIds: {},
       activeBlogId: opts.initialBlogId || null,
-      activeModal: opts.initialBlogId ? 'read-blog' : null // null | 'write-review' | 'write-blog' | 'read-blog'
+      activeModal: opts.initialBlogId ? 'read-blog' : null, // null | 'write-review' | 'edit-review' | 'write-blog' | 'edit-blog' | 'read-blog'
+      editingReviewId: null,
+      editingBlogId: null,
+      errorBanner: ''
     };
 
     function persist() {
@@ -225,6 +228,11 @@
           return b.id === id;
         }) || null;
       },
+      getReviewById: function (id) {
+        return persisted.reviews.find(function (r) {
+          return r.id === id;
+        }) || null;
+      },
       isBookmarked: function (blogId) {
         return persisted.bookmarkedBlogIds.indexOf(blogId) !== -1;
       },
@@ -294,6 +302,32 @@
         persist();
         return newReview;
       },
+      updateReview: function (reviewId, payload) {
+        var existing = persisted.reviews.find(function (r) {
+          return r.id === reviewId;
+        });
+        if (!existing) return null;
+        var data = payload || {};
+        var mediaTitle = String(data.mediaTitle !== undefined ? data.mediaTitle : existing.mediaTitle).trim();
+        var headline = String(data.headline !== undefined ? data.headline : existing.headline).trim();
+        var body = String(data.body !== undefined ? data.body : existing.body).trim();
+        if (!mediaTitle || !headline || !body) return null;
+
+        var rawYear = Number(data.releaseYear !== undefined ? data.releaseYear : existing.releaseYear) || new Date().getFullYear();
+        existing.mediaTitle = mediaTitle;
+        existing.mediaType = data.mediaType === 'TV Shows' ? 'TV Shows' : (data.mediaType === 'Movies' ? 'Movies' : existing.mediaType);
+        existing.releaseYear = Math.min(2035, Math.max(1900, Math.round(rawYear)));
+        existing.rating = Math.min(5, Math.max(1, Number(data.rating !== undefined ? data.rating : existing.rating) || 5));
+        existing.headline = headline;
+        existing.body = body;
+        existing.pros = Array.isArray(data.pros) ? data.pros : existing.pros;
+        existing.cons = Array.isArray(data.cons) ? data.cons : existing.cons;
+        existing.reviewerType = data.reviewerType !== undefined ? (data.reviewerType === 'Critic' ? 'Critic' : 'Audience') : existing.reviewerType;
+        existing.containsSpoiler = data.containsSpoiler !== undefined ? Boolean(data.containsSpoiler) : existing.containsSpoiler;
+        existing.updatedAt = todayIso();
+        persist();
+        return existing;
+      },
       deleteReview: function (reviewId) {
         persisted.reviews = persisted.reviews.filter(function (r) {
           return r.id !== reviewId;
@@ -347,6 +381,41 @@
         persist();
         return newBlog;
       },
+      updateBlog: function (blogId, payload) {
+        var existing = persisted.blogs.find(function (b) {
+          return b.id === blogId;
+        });
+        if (!existing) return null;
+        var data = payload || {};
+        var title = String(data.title !== undefined ? data.title : existing.title).trim();
+        var excerpt = String(data.excerpt !== undefined ? data.excerpt : existing.excerpt).trim();
+        var rawContent = data.content !== undefined
+          ? String(data.content || '').trim()
+          : (existing.content || []).join('\n\n');
+        if (!title || (!excerpt && !rawContent)) return null;
+
+        var paragraphs = rawContent
+          .split(/\n\s*\n/)
+          .map(function (p) { return p.trim(); })
+          .filter(Boolean);
+        var rawYear = Number(data.releaseYear !== undefined ? data.releaseYear : (existing.mediaMeta && existing.mediaMeta.releaseYear)) || new Date().getFullYear();
+
+        existing.title = title;
+        existing.excerpt = excerpt || paragraphs[0] || existing.excerpt;
+        existing.content = paragraphs.length ? paragraphs : [existing.excerpt];
+        existing.category = data.category === 'TV Shows' ? 'TV Shows' : (data.category === 'Movies' ? 'Movies' : existing.category);
+        existing.subCategory = String(data.subCategory !== undefined ? data.subCategory : existing.subCategory).trim() || existing.subCategory;
+        existing.tags = Array.isArray(data.tags) && data.tags.length ? data.tags : existing.tags;
+        existing.readTime = String(data.readTime || existing.readTime).trim();
+        existing.mediaMeta = {
+          subject: String(data.subject !== undefined ? data.subject : ((existing.mediaMeta && existing.mediaMeta.subject) || title)).trim(),
+          releaseYear: Math.min(2035, Math.max(1900, Math.round(rawYear))),
+          genre: existing.category === 'TV Shows' ? 'Series Feature' : 'Film Essay'
+        };
+        existing.updatedAt = todayIso();
+        persist();
+        return existing;
+      },
       deleteBlog: function (blogId) {
         persisted.blogs = persisted.blogs.filter(function (b) {
           return b.id !== blogId;
@@ -369,13 +438,26 @@
           id: createId('c'),
           author: String(author || 'Reader').trim() || 'Reader',
           text: String(text || '').trim(),
-          createdAt: todayIso()
+          createdAt: todayIso(),
+          isUserCreated: true
         };
         if (!comment.text) return null;
         blog.comments = blog.comments || [];
         blog.comments.push(comment);
         persist();
         return comment;
+      },
+      deleteBlogComment: function (blogId, commentId) {
+        var blog = persisted.blogs.find(function (b) {
+          return b.id === blogId;
+        });
+        if (!blog || !Array.isArray(blog.comments)) return false;
+        var before = blog.comments.length;
+        blog.comments = blog.comments.filter(function (c) {
+          return c.id !== commentId;
+        });
+        persist();
+        return blog.comments.length !== before;
       },
       resetAll: function () {
         persisted = buildDefaultPersisted();

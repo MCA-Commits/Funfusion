@@ -5,15 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FunFusion — Sign In &amp; Sign Up</title>
   <link rel="icon" type="image/svg+xml" href="../shared/assets/funfusion-icon.svg" />
-  <style>html.ff-auth-pending { visibility: hidden; }</style>
+  <link rel="stylesheet" href="../shared/css/auth-guard.css" />
   <script src="../shared/js/session.js"></script>
-  <script>
-    if (window.FunFusionSession) {
-      window.FunFusionSession.guardAuthPage({ homeUrl: '../home/index.html' });
-    } else {
-      document.documentElement.classList.remove('ff-auth-pending');
-    }
-  </script>
+  <script src="../shared/js/boot-auth.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link

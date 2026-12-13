@@ -14,8 +14,8 @@
     English: ['en-US', 'English', 'FUNFUSION ORIGINALS PRESENTS', 'THE STORY', 'STARRING', 'NOW STREAMING ON FUNFUSION', 'Directed by', 'Add to Watchlist, rate, and share your review.'],
     Tamil: ['ta-IN', 'தமிழ் (Tamil)', 'ஃபன்ஃபியூஷன் வழங்கும் (TAMIL)', 'கதைச் சுருக்கம் · STORY', 'நடிப்பு · STARRING', 'இப்போது ஸ்ட்ரீமிங் · NOW STREAMING', 'இயக்கம் / Directed by', 'Watchlist-ல் சேர்த்து உங்கள் விமர்சனத்தைப் பகிருங்கள்.'],
     Hindi: ['hi-IN', 'हिन्दी (Hindi)', 'फनफ्यूज़न ओरिजिनल्स (HINDI)', 'कहानी · THE STORY', 'मुख्य कलाकार · STARRING', 'अब स्ट्रीमिंग · NOW STREAMING', 'निर्देशक / Directed by', 'वॉचलिस्ट में जोड़ें और अपनी समीक्षा साझा करें।'],
-    Telugu: ['te-IN', 'తెలుగు (Telugu)', 'ఫన్‌ఫ్యూజన్ సమర్పణ (TELUGU)', 'కథ · THE STORY', 'తారాగణం · STARRING', 'ఇప్పుడు స్ట్రీமிంగ్ · NOW STREAMING', 'దర్శకత్వం / Directed by', 'Watchlist లో చేర్చి మీ రివ్యూను పంచుకోండి.'],
-    Malayalam: ['ml-IN', 'മലയാളം (Malayalam)', 'ഫൺഫ്യൂഷൻ ഒറിജിനൽസ് (MALAYALAM)', 'കഥ · THE STORY', 'അഭിനേതാക്കൾ · STARRING', 'ഇപ്പോൾ സ്ട്രീമിംഗ് · NOW STREAMING', 'സംവിധാനം / Directed by', 'Watchlist-ൽ ചേർത്ത് നിങ്ങളുടെ റിവ്യൂ പങ്കിടൂ.'],
+    Telugu: ['te-IN', 'తెలుగు (Telugu)', 'ఫన్‌ఫ్యూజన్ సమర్పణ (TELUGU)', 'కథ · THE STORY', 'తారాగణం · STARRING', 'ఇప్పుడు స్ట్రీమింగ్ · NOW STREAMING', 'దర్శకత్వం / Directed by', 'Watchlist లో చేర్చి మీ రివ్యూను పంచుకోండి.'],
+    Malayalam: ['ml-IN', 'മലയാളം (Malayalam)', 'ഫൺഫியூഷൻ ഒറിജിനൽസ് (MALAYALAM)', 'കഥ · THE STORY', 'അഭിനേതാക്കൾ · STARRING', 'ഇപ്പോൾ സ്ട്രീമിംഗ് · NOW STREAMING', 'സംവിധാനം / Directed by', 'Watchlist-ൽ ചേർത്ത് നിങ്ങളുടെ റിవ്യൂ പങ്കിടൂ.'],
     Kannada: ['kn-IN', 'ಕನ್ನಡ (Kannada)', 'ಫನ್‌ಫ್ಯೂಷನ್ ಪ್ರಸ್ತುತಿ (KANNADA)', 'ಕಥೆ · THE STORY', 'ತಾರಾಗಣ · STARRING', 'ಈಗ ಸ್ಟ್ರೀಮಿಂಗ್ · NOW STREAMING', 'ನಿರ್ದೇಶನ / Directed by', 'Watchlist ಗೆ ಸೇರಿಸಿ ಮತ್ತು ನಿಮ್ಮ ವಿಮರ್ಶೆಯನ್ನು ಹಂಚಿಕೊಳ್ಳಿ.'],
     Korean: ['ko-KR', '한국어 (Korean)', '펀퓨전 오리지널 (KOREAN)', '줄거리 · THE STORY', '출연 · STARRING', '지금 스트리밍 중 · NOW STREAMING', '감독 / Directed by', '관심 목록에 추가하고 리뷰를 남겨보세요.'],
     Japanese: ['ja-JP', '日本語 (Japanese)', 'ファンフュージョン提供 (JAPANESE)', 'ストーリー · THE STORY', '出演 · STARRING', '配信中 · NOW STREAMING', '監督 / Directed by', 'ウォッチリストに追加してレビューを共有しましょう。'],
@@ -23,12 +23,25 @@
     French: ['fr-FR', 'Français (French)', 'FUNFUSION PRÉSENTE (FRANÇAIS)', 'L’HISTOIRE · STORY', 'AVEC · STARRING', 'EN STREAMING · NOW STREAMING', 'Réalisé par', 'Ajoutez à votre liste et partagez votre avis.']
   };
 
+  var PROMO_SEARCH_TOPICS = [
+    { key: 'Official Trailer', filterCat: 'Trailers', query: 'official trailer' },
+    { key: 'Official Teaser', filterCat: 'Trailers', query: 'official teaser' },
+    { key: 'Movie Songs & OST', filterCat: 'Songs', query: 'official video song soundtrack' },
+    { key: 'Behind the Scenes', filterCat: 'BTS', query: 'behind the scenes featurette' },
+    { key: 'Cast Interviews', filterCat: 'Interviews', query: 'cast director interview' }
+  ];
+
   var activeSession = null;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function sanitizeYoutubeId(rawId) {
+    var val = String(rawId || '').trim();
+    return /^[A-Za-z0-9_-]{11}$/.test(val) ? val : '';
   }
 
   function hexToRgba(hex, alpha) {
@@ -322,6 +335,7 @@
     dialog.addEventListener('close', function () {
       dialog.returnValue = '';
       stopActivePlayback();
+      dialog.innerHTML = '';
     });
     document.body.appendChild(dialog);
     return dialog;
@@ -331,6 +345,7 @@
     stopSpeech();
     if (!activeSession) return;
     if (activeSession.rafId) global.cancelAnimationFrame(activeSession.rafId);
+    if (activeSession.loadTimeoutId) global.clearTimeout(activeSession.loadTimeoutId);
     if (activeSession.videoEl) {
       try { activeSession.videoEl.pause(); activeSession.videoEl.srcObject = null; } catch (_) {}
     }
@@ -341,18 +356,56 @@
     activeSession = null;
   }
 
-  function open(item) {
+  function open(item, requestedYoutubeId) {
     if (!item || typeof document === 'undefined') return;
     stopActivePlayback();
 
+    var catalogApi = global.FunFusionCatalog;
     var dialog = ensureDialogElement();
-    var allLangs = global.FunFusionCatalog && typeof global.FunFusionCatalog.getLanguages === 'function'
-      ? global.FunFusionCatalog.getLanguages()
+    var allLangs = catalogApi && typeof catalogApi.getLanguages === 'function'
+      ? catalogApi.getLanguages()
       : Object.keys(LANG_DATA);
     var initialLang = item.language && LANG_DATA[item.language] ? item.language : 'English';
-    var trailerUrl = function (lang) {
-      return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(item.title + ' ' + item.year + ' ' + lang + ' official trailer');
+
+    var verifiedVideos = catalogApi && typeof catalogApi.getVerifiedVideos === 'function'
+      ? catalogApi.getVerifiedVideos(item)
+      : [];
+    var requestedClean = sanitizeYoutubeId(requestedYoutubeId);
+    var initialVideo = null;
+    if (requestedClean) {
+      initialVideo = verifiedVideos.find(function (v) { return v.youtubeId === requestedClean; }) || {
+        youtubeId: requestedClean,
+        title: item.title + ' — Official Video',
+        category: 'Official Trailer',
+        channel: 'YouTube'
+      };
+    } else if (verifiedVideos.length > 0) {
+      initialVideo = verifiedVideos[0];
+    }
+
+    var relatedCatalog = catalogApi && typeof catalogApi.getRelatedCatalogVideos === 'function'
+      ? catalogApi.getRelatedCatalogVideos(item, 6)
+      : [];
+
+    var searchUrl = function (topic, lang) {
+      if (catalogApi && typeof catalogApi.buildYoutubeSearchUrl === 'function') {
+        return catalogApi.buildYoutubeSearchUrl(item, topic);
+      }
+      return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(item.title + ' ' + item.year + ' ' + lang + ' ' + topic);
     };
+
+    var buildYoutubeWatchUrl = function (vid) {
+      if (vid && sanitizeYoutubeId(vid.youtubeId)) {
+        return 'https://www.youtube.com/watch?v=' + encodeURIComponent(vid.youtubeId);
+      }
+      return searchUrl('official trailer', initialLang);
+    };
+
+    var buildYoutubeEmbedUrl = function (videoId) {
+      return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?rel=0&modestbranding=1&playsinline=1';
+    };
+
+    var initialMode = initialVideo ? 'youtube' : 'preview';
 
     dialog.innerHTML =
       '<div class="ff-player-shell">' +
@@ -362,42 +415,87 @@
             '<h1 id="ffPlayerTitle" class="ff-player-title">' + escapeHtml(item.title) + '</h1>' +
           '</div>' +
           '<div class="ff-player-head-actions">' +
-            '<a id="ffPlayerTrailerLink" href="' + escapeHtml(trailerUrl(initialLang)) + '" target="_blank" rel="noopener noreferrer" class="ff-player-btn ff-player-trailer-link">Official Trailer ↗</a>' +
+            (initialVideo
+              ? '<button type="button" id="ffPlayerModeBtn" class="ff-player-btn ff-player-mode-btn" data-ff-player="toggle-mode">' +
+                  (initialMode === 'youtube' ? 'Switch to Offline Preview' : 'Watch Official Video') +
+                '</button>'
+              : '') +
+            '<a id="ffPlayerTrailerLink" href="' + escapeHtml(buildYoutubeWatchUrl(initialVideo)) + '" target="_blank" rel="noopener noreferrer" class="ff-player-btn ff-player-trailer-link">' +
+              (initialVideo ? 'Watch on YouTube ↗' : 'Find Official Trailer ↗') +
+            '</a>' +
             '<button type="button" class="ff-player-close ff-icon" data-ff-player="close" aria-label="Close video player" autofocus></button>' +
           '</div>' +
         '</header>' +
+
         '<div class="ff-player-stage">' +
-          '<video id="ffPlayerVideo" class="ff-player-video" controls playsinline></video>' +
-          '<canvas id="ffPlayerCanvas" class="ff-player-canvas" width="960" height="540" aria-hidden="true"></canvas>' +
-          '<p id="ffPlayerCaptions" class="ff-player-captions" aria-live="off"></p>' +
+          '<div id="ffYtContainer" class="ff-yt-wrap"' + (initialMode === 'youtube' ? '' : ' hidden') + '>' +
+            '<div id="ffYtLoader" class="ff-yt-status" aria-live="polite">' +
+              '<span class="ff-yt-spinner" aria-hidden="true"></span>' +
+              '<span id="ffYtStatusText">Loading privacy-enhanced YouTube player…</span>' +
+            '</div>' +
+            '<iframe id="ffPlayerYtIframe" class="ff-yt-iframe" title="Official video player" loading="eager" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>' +
+          '</div>' +
+          '<video id="ffPlayerVideo" class="ff-player-video" controls playsinline' + (initialMode === 'preview' ? '' : ' hidden') + '></video>' +
+          '<canvas id="ffPlayerCanvas" class="ff-player-canvas" width="960" height="540" aria-hidden="true"' + (initialMode === 'preview' ? '' : ' hidden') + '></canvas>' +
+          '<p id="ffPlayerCaptions" class="ff-player-captions" aria-live="off"' + (initialMode === 'preview' ? '' : ' hidden') + '></p>' +
         '</div>' +
-        '<div class="ff-player-controls">' +
-          '<div class="ff-player-transport">' +
-            '<button type="button" class="ff-player-btn ff-player-btn--primary" data-ff-player="toggle-play" aria-pressed="true">Pause</button>' +
-            '<button type="button" class="ff-player-btn" data-ff-player="restart">Restart</button>' +
-            '<button type="button" class="ff-player-btn" data-ff-player="toggle-mute" aria-pressed="false">Mute Audio</button>' +
-            '<button type="button" class="ff-player-btn" data-ff-player="toggle-captions" aria-pressed="true">Captions: On</button>' +
-            '<button type="button" class="ff-player-btn" data-ff-player="toggle-voice" aria-pressed="false">Voice: Off</button>' +
-            '<select id="ffPlayerLang" class="ff-player-select" name="playerLanguage" aria-label="Video language">' +
-              allLangs.map(function (l) {
-                return '<option value="' + escapeHtml(l) + '"' + (l === initialLang ? ' selected' : '') + '>' + escapeHtml(getLangProfile(l).native) + '</option>';
+
+        '<div id="ffYtNoticeBar" class="ff-player-yt-bar"' + (initialMode === 'youtube' ? '' : ' hidden') + '>' +
+          '<span id="ffYtActiveMeta" class="ff-player-yt-meta"></span>' +
+          '<div class="ff-player-yt-bar-actions">' +
+            '<button type="button" class="ff-player-btn" data-ff-player="use-preview">Offline Canvas Preview</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div id="ffPlayerControlsWrap" class="ff-player-controls"' + (initialMode === 'preview' ? '' : ' hidden') + '>' +
+          '<div class="ff-player-scrub-row">' +
+            '<label for="ffPlayerScrub" class="sr-only">Seek preview timeline</label>' +
+            '<input id="ffPlayerScrub" class="ff-player-scrub" type="range" min="0" max="' + DURATION_SEC + '" step="0.5" value="0" />' +
+            '<span id="ffPlayerTimeLabel" class="ff-player-time">00:00 / 00:' + DURATION_SEC + '</span>' +
+          '</div>' +
+          '<div class="ff-player-controls-row">' +
+            '<div class="ff-player-transport">' +
+              '<button type="button" class="ff-player-btn ff-player-btn--primary" data-ff-player="toggle-play" aria-pressed="true">Pause</button>' +
+              '<button type="button" class="ff-player-btn" data-ff-player="restart">Restart</button>' +
+              '<button type="button" class="ff-player-btn" data-ff-player="toggle-mute" aria-pressed="false">Mute Audio</button>' +
+              '<button type="button" class="ff-player-btn" data-ff-player="toggle-captions" aria-pressed="true">Captions: On</button>' +
+              '<button type="button" class="ff-player-btn" data-ff-player="toggle-voice" aria-pressed="false">Voice: Off</button>' +
+              '<select id="ffPlayerLang" class="ff-player-select" name="playerLanguage" aria-label="Video language">' +
+                allLangs.map(function (l) {
+                  return '<option value="' + escapeHtml(l) + '"' + (l === initialLang ? ' selected' : '') + '>' + escapeHtml(getLangProfile(l).native) + '</option>';
+                }).join('') +
+              '</select>' +
+            '</div>' +
+            '<div class="ff-player-chapters" role="group" aria-label="Preview chapters">' +
+              CHAPTERS.map(function (ch, idx) {
+                return '<button type="button" class="ff-player-chapter' + (idx === 0 ? ' is-active' : '') + '" data-ff-player="chapter" data-start="' + ch.start + '">' + escapeHtml(ch.label) + '</button>';
               }).join('') +
-            '</select>' +
-          '</div>' +
-          '<div class="ff-player-chapters" role="group" aria-label="Preview chapters">' +
-            CHAPTERS.map(function (ch, idx) {
-              return '<button type="button" class="ff-player-chapter' + (idx === 0 ? ' is-active' : '') + '" data-ff-player="chapter" data-start="' + ch.start + '">' + escapeHtml(ch.label) + '</button>';
-            }).join('') +
+            '</div>' +
           '</div>' +
         '</div>' +
-        '<details class="ff-player-transcript"><summary>View Video Transcript</summary>' +
+
+        '<section id="ffPlayerRelatedRoot" class="ff-player-related" aria-label="Official videos and related clips"></section>' +
+
+        '<details class="ff-player-transcript"><summary>View Interactive Preview Transcript</summary>' +
           '<div id="ffPlayerTranscriptBody" class="ff-player-transcript-body">' + buildTranscriptHtml(item, initialLang) + '</div>' +
         '</details>' +
       '</div>';
 
+    var ytContainerEl = dialog.querySelector('#ffYtContainer');
+    var ytLoaderEl = dialog.querySelector('#ffYtLoader');
+    var ytStatusTextEl = dialog.querySelector('#ffYtStatusText');
+    var ytIframeEl = dialog.querySelector('#ffPlayerYtIframe');
+    var ytNoticeBarEl = dialog.querySelector('#ffYtNoticeBar');
+    var ytActiveMetaEl = dialog.querySelector('#ffYtActiveMeta');
+    var modeBtn = dialog.querySelector('#ffPlayerModeBtn');
+    var controlsWrapEl = dialog.querySelector('#ffPlayerControlsWrap');
+    var relatedRootEl = dialog.querySelector('#ffPlayerRelatedRoot');
+
     var videoEl = dialog.querySelector('#ffPlayerVideo');
     var canvasEl = dialog.querySelector('#ffPlayerCanvas');
     var captionsEl = dialog.querySelector('#ffPlayerCaptions');
+    var scrubEl = dialog.querySelector('#ffPlayerScrub');
+    var timeLabelEl = dialog.querySelector('#ffPlayerTimeLabel');
     var transcriptBodyEl = dialog.querySelector('#ffPlayerTranscriptBody');
     var trailerLinkEl = dialog.querySelector('#ffPlayerTrailerLink');
     var langSelectEl = dialog.querySelector('#ffPlayerLang');
@@ -410,36 +508,198 @@
     var ctx = canvasEl.getContext('2d');
     var supportsCapture = typeof canvasEl.captureStream === 'function';
     var audio = createAudioEngine(supportsCapture, item.genre);
+
     var state = {
-      isPlaying: true, isMuted: false, showCaptions: true, voiceEnabled: false,
-      lastSpokenChapter: -1, language: initialLang, elapsedSec: 0,
-      lastFrameTs: performance.now(), rafId: 0, videoEl: videoEl, audio: audio, stream: null
+      mode: initialMode,
+      activeVideo: initialVideo,
+      verifiedVideos: verifiedVideos,
+      relatedCatalog: relatedCatalog,
+      relatedFilter: 'All',
+      isPlaying: initialMode === 'preview',
+      isMuted: false,
+      showCaptions: true,
+      voiceEnabled: false,
+      lastSpokenChapter: -1,
+      language: initialLang,
+      elapsedSec: 0,
+      lastFrameTs: performance.now(),
+      rafId: 0,
+      loadTimeoutId: 0,
+      videoEl: videoEl,
+      audio: audio,
+      stream: null
     };
     activeSession = state;
 
-    drawScene(ctx, canvasEl.width, canvasEl.height, item, 0, true, state.language);
-    captionsEl.textContent = getCaptionForTime(item, 0, state.language);
-
-    if (supportsCapture) {
-      var videoStream = canvasEl.captureStream(30);
-      if (audio && audio.stream) audio.stream.getAudioTracks().forEach(function (t) { videoStream.addTrack(t); });
-      state.stream = videoStream;
-      videoEl.srcObject = videoStream;
-      videoEl.muted = false;
-      canvasEl.hidden = true;
-      var playPromise = videoEl.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(function () {
-          videoEl.muted = true; state.isMuted = true;
-          muteBtn.textContent = 'Unmute Audio'; muteBtn.setAttribute('aria-pressed', 'true');
-          videoEl.play().catch(function () {});
-        });
-      }
-    } else {
-      videoEl.hidden = true;
-      canvasEl.hidden = false;
+    function formatTime(s) {
+      var sec = Math.floor(Math.max(0, s));
+      return '00:' + (sec < 10 ? '0' : '') + sec;
     }
-    if (audio) audio.setPlaying(true, state.isMuted);
+
+    function loadYoutubeClip(videoObj) {
+      if (!videoObj || !sanitizeYoutubeId(videoObj.youtubeId)) return;
+      state.activeVideo = videoObj;
+      state.mode = 'youtube';
+      stopSpeech();
+      if (state.audio) state.audio.setPlaying(false, true);
+      state.isPlaying = false;
+      if (!videoEl.hidden) { try { videoEl.pause(); } catch (_) {} }
+
+      ytContainerEl.hidden = false;
+      ytNoticeBarEl.hidden = false;
+      videoEl.hidden = true;
+      canvasEl.hidden = true;
+      captionsEl.hidden = true;
+      controlsWrapEl.hidden = true;
+
+      if (modeBtn) modeBtn.textContent = 'Switch to Offline Preview';
+      trailerLinkEl.href = buildYoutubeWatchUrl(videoObj);
+      trailerLinkEl.textContent = 'Watch on YouTube ↗';
+      ytActiveMetaEl.innerHTML = '<strong>' + escapeHtml(videoObj.category) + ':</strong> ' + escapeHtml(videoObj.title) + ' · ' + escapeHtml(videoObj.channel);
+
+      if (state.loadTimeoutId) global.clearTimeout(state.loadTimeoutId);
+      ytStatusTextEl.textContent = 'Loading official video from YouTube…';
+      ytLoaderEl.hidden = false;
+      ytIframeEl.title = videoObj.title || item.title;
+      ytIframeEl.src = buildYoutubeEmbedUrl(videoObj.youtubeId);
+
+      state.loadTimeoutId = global.setTimeout(function () {
+        if (activeSession === state && !ytLoaderEl.hidden) {
+          ytStatusTextEl.textContent = 'YouTube embed taking longer than usual. Use Watch on YouTube ↗ or Offline Preview below.';
+        }
+      }, 6500);
+
+      renderRelatedSection();
+    }
+
+    function activatePreviewMode() {
+      state.mode = 'preview';
+      if (state.loadTimeoutId) global.clearTimeout(state.loadTimeoutId);
+      ytIframeEl.src = 'about:blank';
+      ytContainerEl.hidden = true;
+      ytNoticeBarEl.hidden = true;
+      controlsWrapEl.hidden = false;
+      captionsEl.hidden = !state.showCaptions;
+      if (modeBtn) modeBtn.textContent = 'Watch Official Video';
+
+      if (supportsCapture) {
+        if (!state.stream) {
+          var videoStream = canvasEl.captureStream(30);
+          if (audio && audio.stream) audio.stream.getAudioTracks().forEach(function (t) { videoStream.addTrack(t); });
+          state.stream = videoStream;
+          videoEl.srcObject = videoStream;
+        }
+        videoEl.hidden = false;
+        canvasEl.hidden = true;
+        videoEl.muted = state.isMuted;
+        var playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {
+            videoEl.muted = true; state.isMuted = true;
+            muteBtn.textContent = 'Unmute Audio'; muteBtn.setAttribute('aria-pressed', 'true');
+            videoEl.play().catch(function () {});
+          });
+        }
+      } else {
+        videoEl.hidden = true;
+        canvasEl.hidden = false;
+      }
+
+      syncPlaybackState(true);
+      renderRelatedSection();
+    }
+
+    ytIframeEl.addEventListener('load', function () {
+      if (activeSession === state && ytIframeEl.src && ytIframeEl.src.indexOf('youtube-nocookie.com') !== -1) {
+        if (state.loadTimeoutId) global.clearTimeout(state.loadTimeoutId);
+        ytLoaderEl.hidden = true;
+      }
+    });
+
+    ytIframeEl.addEventListener('error', function () {
+      if (activeSession !== state) return;
+      ytStatusTextEl.textContent = 'Embedded video failed to load. Switching to offline preview or use Watch on YouTube ↗.';
+      ytLoaderEl.hidden = false;
+    });
+
+    function renderRelatedSection() {
+      if (!relatedRootEl) return;
+      var cats = ['All', 'Trailers & Teasers', 'Songs & OST', 'Behind the Scenes', 'Interviews', 'Related Picks'];
+      var catsHtml = cats.map(function (c) {
+        return '<button type="button" class="ff-related-tab' + (state.relatedFilter === c ? ' is-active' : '') + '" data-ff-player="filter-related" data-filter="' + escapeHtml(c) + '">' + escapeHtml(c) + '</button>';
+      }).join('');
+
+      var filteredVideos = state.verifiedVideos.filter(function (v) {
+        if (state.relatedFilter === 'All') return true;
+        if (state.relatedFilter === 'Trailers & Teasers') return /trailer|teaser/i.test(v.category);
+        if (state.relatedFilter === 'Songs & OST') return /song|ost|music/i.test(v.category);
+        if (state.relatedFilter === 'Behind the Scenes') return /behind|featurette|promo/i.test(v.category);
+        if (state.relatedFilter === 'Interviews') return /interview/i.test(v.category);
+        return false;
+      });
+
+      var verifiedCardsHtml = filteredVideos.map(function (v) {
+        var isActive = state.mode === 'youtube' && state.activeVideo && state.activeVideo.youtubeId === v.youtubeId;
+        var thumbUrl = 'https://i.ytimg.com/vi/' + encodeURIComponent(v.youtubeId) + '/mqdefault.jpg';
+        return (
+          '<button type="button" class="ff-related-card' + (isActive ? ' is-active' : '') + '" data-ff-player="play-yt" data-yt-id="' + escapeHtml(v.youtubeId) + '">' +
+            '<span class="ff-related-thumb">' +
+              '<img class="ff-poster-img" src="' + escapeHtml(thumbUrl) + '" alt="' + escapeHtml(v.title) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+              '<span class="ff-related-badge">' + escapeHtml(v.category) + '</span>' +
+            '</span>' +
+            '<span class="ff-related-info">' +
+              '<strong>' + escapeHtml(v.title) + '</strong>' +
+              '<small>' + escapeHtml(v.channel) + '</small>' +
+            '</span>' +
+          '</button>'
+        );
+      }).join('');
+
+      var showCatalog = state.relatedFilter === 'All' || state.relatedFilter === 'Related Picks';
+      var relatedTitleCardsHtml = showCatalog ? state.relatedCatalog.map(function (entry) {
+        var rel = entry.item;
+        var hasVid = Boolean(entry.primaryVideo && entry.primaryVideo.youtubeId);
+        return (
+          '<button type="button" class="ff-related-card ff-related-card--catalog" data-ff-player="switch-item" data-item-id="' + escapeHtml(rel.id) + '">' +
+            '<span class="ff-related-thumb ff-related-thumb--catalog">' +
+              (catalogApi && typeof catalogApi.renderPosterVisual === 'function' ? catalogApi.renderPosterVisual(rel) : '') +
+              '<span class="ff-related-badge">' + escapeHtml(hasVid ? entry.primaryVideo.category : rel.genre) + '</span>' +
+            '</span>' +
+            '<span class="ff-related-info">' +
+              '<strong>' + escapeHtml(rel.title) + ' (' + escapeHtml(rel.year) + ')</strong>' +
+              '<small>' + escapeHtml(hasVid ? entry.primaryVideo.channel : rel.language + ' · Interactive Preview') + '</small>' +
+            '</span>' +
+          '</button>'
+        );
+      }).join('') : '';
+
+      var matchingTopics = PROMO_SEARCH_TOPICS.filter(function (t) {
+        if (state.relatedFilter === 'All') return true;
+        if (state.relatedFilter === 'Trailers & Teasers') return t.filterCat === 'Trailers';
+        if (state.relatedFilter === 'Songs & OST') return t.filterCat === 'Songs';
+        if (state.relatedFilter === 'Behind the Scenes') return t.filterCat === 'BTS';
+        if (state.relatedFilter === 'Interviews') return t.filterCat === 'Interviews';
+        return false;
+      });
+
+      var searchLinksHtml = matchingTopics.map(function (t) {
+        return (
+          '<a href="' + escapeHtml(searchUrl(t.query, state.language)) + '" target="_blank" rel="noopener noreferrer" class="ff-related-link-chip">' +
+            escapeHtml(t.key) + ' on YouTube ↗' +
+          '</a>'
+        );
+      }).join('');
+
+      relatedRootEl.innerHTML =
+        '<div class="ff-related-head">' +
+          '<h2 class="ff-related-title">Trailers, Songs, BTS &amp; Related Videos</h2>' +
+          '<div class="ff-related-tabs" role="group" aria-label="Filter related videos">' + catsHtml + '</div>' +
+        '</div>' +
+        (verifiedCardsHtml || relatedTitleCardsHtml
+          ? '<div class="ff-related-grid">' + verifiedCardsHtml + relatedTitleCardsHtml + '</div>'
+          : '<p class="ff-related-empty">No pre-verified embeds in this category yet. Use the official YouTube channel searches below or configure API keys in <code>.env</code>.</p>') +
+        (searchLinksHtml ? '<div class="ff-related-links">' + searchLinksHtml + '</div>' : '');
+    }
 
     function syncPlayUi() {
       playBtn.textContent = state.isPlaying ? 'Pause' : (state.elapsedSec >= DURATION_SEC ? 'Replay' : 'Play');
@@ -457,14 +717,14 @@
       state.lastFrameTs = performance.now();
       if (!playing) stopSpeech();
       if (!videoEl.hidden) (playing ? videoEl.play().catch(function () {}) : videoEl.pause());
-      if (audio) audio.setPlaying(playing, state.isMuted);
+      if (audio) audio.setPlaying(playing && state.mode === 'preview', state.isMuted);
       syncPlayUi();
     }
 
     function syncChapters() {
       var activeIdx = getChapterIndex(state.elapsedSec);
       chapterBtns.forEach(function (btn, idx) { btn.classList.toggle('is-active', idx === activeIdx); });
-      if (state.voiceEnabled && state.isPlaying && activeIdx !== state.lastSpokenChapter) {
+      if (state.mode === 'preview' && state.voiceEnabled && state.isPlaying && activeIdx !== state.lastSpokenChapter) {
         state.lastSpokenChapter = activeIdx;
         speakText(getCaptionForTime(item, state.elapsedSec, state.language), state.language);
       }
@@ -474,33 +734,82 @@
       if (activeSession !== state) return;
       var dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
       state.lastFrameTs = now;
-      if (state.isPlaying) {
-        state.elapsedSec += dt;
-        if (state.elapsedSec >= DURATION_SEC) {
-          state.elapsedSec = DURATION_SEC;
-          syncPlaybackState(false);
+      if (state.mode === 'preview') {
+        if (state.isPlaying) {
+          state.elapsedSec += dt;
+          if (state.elapsedSec >= DURATION_SEC) {
+            state.elapsedSec = DURATION_SEC;
+            syncPlaybackState(false);
+          }
         }
+        drawScene(ctx, canvasEl.width, canvasEl.height, item, state.elapsedSec, state.isPlaying, state.language);
+        if (scrubEl && document.activeElement !== scrubEl) {
+          scrubEl.value = String(state.elapsedSec.toFixed(1));
+        }
+        if (timeLabelEl) {
+          timeLabelEl.textContent = formatTime(state.elapsedSec) + ' / 00:' + DURATION_SEC;
+        }
+        if (state.showCaptions) {
+          var nextCap = getCaptionForTime(item, state.elapsedSec, state.language);
+          if (captionsEl.textContent !== nextCap) captionsEl.textContent = nextCap;
+        }
+        syncChapters();
       }
-      drawScene(ctx, canvasEl.width, canvasEl.height, item, state.elapsedSec, state.isPlaying, state.language);
-      if (state.showCaptions) {
-        var nextCap = getCaptionForTime(item, state.elapsedSec, state.language);
-        if (captionsEl.textContent !== nextCap) captionsEl.textContent = nextCap;
-      }
-      syncChapters();
       state.rafId = global.requestAnimationFrame(tick);
+    }
+
+    drawScene(ctx, canvasEl.width, canvasEl.height, item, 0, true, state.language);
+    captionsEl.textContent = getCaptionForTime(item, 0, state.language);
+    renderRelatedSection();
+
+    if (initialMode === 'youtube') {
+      loadYoutubeClip(initialVideo);
+    } else {
+      activatePreviewMode();
     }
 
     state.rafId = global.requestAnimationFrame(tick);
 
+    // Fetch live server videos if running under HTTP server (captures TMDB/YouTube sync updates)
+    try {
+      var loc = global.location;
+      if (loc && (loc.protocol === 'http:' || loc.protocol === 'https:') && typeof global.fetch === 'function') {
+        global.fetch('/api/catalog/' + encodeURIComponent(item.id) + '/videos', {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store'
+        })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (activeSession !== state || !data || !data.ok) return;
+            if (Array.isArray(data.videos) && data.videos.length) {
+              state.verifiedVideos = data.videos;
+              renderRelatedSection();
+            }
+          })
+          .catch(function () {});
+      }
+    } catch (_) {}
+
+    if (scrubEl) {
+      scrubEl.addEventListener('input', function () {
+        if (activeSession !== state) return;
+        state.elapsedSec = Math.min(DURATION_SEC, Math.max(0, Number(scrubEl.value) || 0));
+        state.lastSpokenChapter = -1;
+        drawScene(ctx, canvasEl.width, canvasEl.height, item, state.elapsedSec, state.isPlaying, state.language);
+        syncChapters();
+      });
+    }
+
     videoEl.addEventListener('pause', function () {
-      if (activeSession === state && state.isPlaying) {
+      if (activeSession === state && state.mode === 'preview' && state.isPlaying) {
         state.isPlaying = false; stopSpeech();
         if (audio) audio.setPlaying(false, state.isMuted);
         syncPlayUi();
       }
     });
     videoEl.addEventListener('play', function () {
-      if (activeSession === state) {
+      if (activeSession === state && state.mode === 'preview') {
         if (state.elapsedSec >= DURATION_SEC) state.elapsedSec = 0;
         state.isPlaying = true; state.lastFrameTs = performance.now();
         if (audio) audio.setPlaying(true, state.isMuted);
@@ -512,15 +821,32 @@
       state.isMuted = videoEl.muted;
       muteBtn.textContent = state.isMuted ? 'Unmute Audio' : 'Mute Audio';
       muteBtn.setAttribute('aria-pressed', state.isMuted ? 'true' : 'false');
-      if (audio) audio.setPlaying(state.isPlaying, state.isMuted);
+      if (audio) audio.setPlaying(state.isPlaying && state.mode === 'preview', state.isMuted);
     });
 
     dialog.querySelector('.ff-player-shell').addEventListener('click', function (event) {
       var btn = event.target.closest('[data-ff-player]');
       if (!btn) return;
       var action = btn.getAttribute('data-ff-player');
+
       if (action === 'close') {
         dialog.close();
+      } else if (action === 'toggle-mode') {
+        if (state.mode === 'youtube') activatePreviewMode();
+        else if (state.activeVideo) loadYoutubeClip(state.activeVideo);
+      } else if (action === 'use-preview') {
+        activatePreviewMode();
+      } else if (action === 'play-yt') {
+        var yid = btn.getAttribute('data-yt-id');
+        var found = state.verifiedVideos.find(function (v) { return v.youtubeId === yid; });
+        if (found) loadYoutubeClip(found);
+      } else if (action === 'filter-related') {
+        state.relatedFilter = btn.getAttribute('data-filter') || 'All';
+        renderRelatedSection();
+      } else if (action === 'switch-item') {
+        var targetId = btn.getAttribute('data-item-id');
+        var nextItem = catalogApi && typeof catalogApi.getById === 'function' ? catalogApi.getById(targetId) : null;
+        if (nextItem) open(nextItem);
       } else if (action === 'toggle-play') {
         if (state.elapsedSec >= DURATION_SEC) { state.elapsedSec = 0; state.lastSpokenChapter = -1; }
         syncPlaybackState(!state.isPlaying);
@@ -531,7 +857,7 @@
         if (!videoEl.hidden) videoEl.muted = state.isMuted;
         muteBtn.textContent = state.isMuted ? 'Unmute Audio' : 'Mute Audio';
         muteBtn.setAttribute('aria-pressed', state.isMuted ? 'true' : 'false');
-        if (audio) audio.setPlaying(state.isPlaying, state.isMuted);
+        if (audio) audio.setPlaying(state.isPlaying && state.mode === 'preview', state.isMuted);
       } else if (action === 'toggle-captions') {
         state.showCaptions = !state.showCaptions;
         captionsEl.hidden = !state.showCaptions;
@@ -561,8 +887,11 @@
       state.lastSpokenChapter = -1;
       transcriptBodyEl.innerHTML = buildTranscriptHtml(item, state.language);
       captionsEl.textContent = getCaptionForTime(item, state.elapsedSec, state.language);
-      trailerLinkEl.href = trailerUrl(state.language);
-      if (state.voiceEnabled && state.isPlaying) {
+      if (!state.activeVideo) {
+        trailerLinkEl.href = searchUrl('official trailer', state.language);
+      }
+      renderRelatedSection();
+      if (state.mode === 'preview' && state.voiceEnabled && state.isPlaying) {
         state.lastSpokenChapter = getChapterIndex(state.elapsedSec);
         speakText(getCaptionForTime(item, state.elapsedSec, state.language), state.language);
       }

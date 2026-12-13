@@ -1,13 +1,15 @@
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
+const https = require('https');
 const crypto = require('crypto');
+const { createDatabase } = require('./db.js');
+const { createRateLimiter } = require('./rateLimiter.js');
+const { createMailer } = require('./mailer.js');
 
-const DEFAULT_STORE_PATH = path.resolve(__dirname, '..', 'data', 'auth-store.json');
 const SHORT_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const REMEMBER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const RESET_CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_OTP_ATTEMPTS = 5;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -15,6 +17,9 @@ function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
+/**
+ * Validate password complexity rules enforced across client and server.
+ */
 function validatePassword(password) {
   const value = String(password || '');
   const errors = [];
@@ -69,79 +74,145 @@ function verifyPassword(password, storedHash) {
   }
 }
 
-function hashToken(token) {
-  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
-}
-
-function sanitizeUser(user) {
-  if (!user) return null;
+function sanitizeUser(row) {
+  if (!row) return null;
   return {
-    id: user.id,
-    fullName: user.fullName,
-    email: user.email,
-    provider: user.provider || 'Email',
-    createdAt: user.createdAt
+    id: row.id,
+    fullName: row.full_name !== undefined ? row.full_name : row.fullName,
+    email: row.email,
+    provider: row.provider || 'Email',
+    role: row.role || 'member',
+    createdAt: Number(row.created_at !== undefined ? row.created_at : row.createdAt)
   };
 }
 
+function httpsFormPost(urlString, formParams) {
+  const body = new URLSearchParams(formParams).toString();
+  const url = new URL(urlString);
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        path: url.pathname + url.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(body)
+        }
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          try {
+            const parsed = JSON.parse(text);
+            if (res.statusCode >= 200 && res.statusCode < 300) resolve(parsed);
+            else reject(new Error(parsed.error_description || parsed.error || `HTTP ${res.statusCode}`));
+          } catch {
+            reject(new Error(`Invalid OAuth response (${res.statusCode})`));
+          }
+        });
+      }
+    );
+    req.setTimeout(10000, () => req.destroy(new Error('OAuth request timeout')));
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+function httpsJsonGet(urlString, bearerToken) {
+  const url = new URL(urlString);
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        path: url.pathname + url.search,
+        method: 'GET',
+        headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          try {
+            const parsed = JSON.parse(text);
+            if (res.statusCode >= 200 && res.statusCode < 300) resolve(parsed);
+            else reject(new Error(parsed.error || `HTTP ${res.statusCode}`));
+          } catch {
+            reject(new Error(`Invalid JSON response (${res.statusCode})`));
+          }
+        });
+      }
+    );
+    req.setTimeout(10000, () => req.destroy(new Error('OAuth userinfo timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/**
+ * Create a SQLite-backed authentication & session service with rate limiting and hardened OTP reset.
+ */
 function createAuthService(options) {
   const opts = options || {};
-  const storePath = opts.storePath || DEFAULT_STORE_PATH;
+  const dbWrapper = opts.dbWrapper || createDatabase({
+    dbPath: opts.dbPath,
+    legacyAuthPath: opts.storePath
+  });
+  const db = dbWrapper.db;
+  const runTransaction = dbWrapper.runTransaction;
+
   const shortSessionTtlMs = Number(opts.shortSessionTtlMs) || SHORT_SESSION_TTL_MS;
   const rememberSessionTtlMs = Number(opts.rememberSessionTtlMs) || REMEMBER_SESSION_TTL_MS;
   const resetCodeTtlMs = Number(opts.resetCodeTtlMs) || RESET_CODE_TTL_MS;
+  const sessionSecret = String(opts.sessionSecret || '').trim();
+  const oauthStates = new Map();
 
-  function readStore() {
-    const empty = { users: [], sessions: [], resetCodes: [] };
-    try {
-      if (!fs.existsSync(storePath)) return empty;
-      const raw = fs.readFileSync(storePath, 'utf8');
-      if (!raw.trim()) return empty;
-      const parsed = JSON.parse(raw);
-      return {
-        users: Array.isArray(parsed.users) ? parsed.users : [],
-        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-        resetCodes: Array.isArray(parsed.resetCodes) ? parsed.resetCodes : []
-      };
-    } catch {
-      return empty;
+  const rateLimiter = opts.rateLimiter || createRateLimiter(db, { rules: opts.rateLimitRules });
+  const mailer = opts.mailer || createMailer({
+    smtp: opts.smtp,
+    isProduction: opts.isProduction,
+    silentConsole: opts.silentConsole,
+    onResetCode: opts.onResetCode
+  });
+
+  const googleConfig = {
+    clientId: String(opts.googleClientId || '').trim(),
+    clientSecret: String(opts.googleClientSecret || '').trim(),
+    appBaseUrl: String(opts.appBaseUrl || 'http://127.0.0.1:4173').replace(/\/+$/, '')
+  };
+
+  function hashToken(token) {
+    const value = String(token || '');
+    if (sessionSecret) {
+      return crypto.createHmac('sha256', sessionSecret).update(value).digest('hex');
+    }
+    return crypto.createHash('sha256').update(value).digest('hex');
+  }
+
+  function pruneExpired(now) {
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+    db.prepare('DELETE FROM password_reset_codes WHERE expires_at <= ?').run(now);
+    for (const [k, exp] of oauthStates.entries()) {
+      if (exp <= now) oauthStates.delete(k);
     }
   }
 
-  function writeStore(data) {
-    const dir = path.dirname(storePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const clean = {
-      users: Array.isArray(data.users) ? data.users : [],
-      sessions: Array.isArray(data.sessions) ? data.sessions : [],
-      resetCodes: Array.isArray(data.resetCodes) ? data.resetCodes : []
-    };
-    fs.writeFileSync(storePath, JSON.stringify(clean, null, 2), 'utf8');
-  }
-
-  function pruneExpired(data, now) {
-    data.sessions = data.sessions.filter((s) => s && Number(s.expiresAt) > now);
-    data.resetCodes = data.resetCodes.filter((r) => r && Number(r.expiresAt) > now);
-  }
-
-  function issueSession(data, user, rememberMe, providerOverride) {
+  function issueSessionInTx(userId, provider, rememberMe) {
     const now = Date.now();
     const remember = Boolean(rememberMe);
     const ttl = remember ? rememberSessionTtlMs : shortSessionTtlMs;
     const rawToken = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + ttl;
 
-    pruneExpired(data, now);
-    data.sessions.push({
-      tokenHash: hashToken(rawToken),
-      userId: user.id,
-      provider: providerOverride || user.provider || 'Email',
-      rememberMe: remember,
-      createdAt: now,
-      expiresAt
-    });
+    pruneExpired(now);
+    db.prepare(`
+      INSERT INTO sessions (token_hash, user_id, provider, remember_me, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(hashToken(rawToken), userId, provider || 'Email', remember ? 1 : 0, now, expiresAt);
 
     return {
       token: rawToken,
@@ -151,8 +222,19 @@ function createAuthService(options) {
     };
   }
 
-  function register(payload) {
+  function register(payload, clientIp) {
     const input = payload || {};
+    const ip = String(clientIp || 'local');
+    const limit = rateLimiter.consume('register', ip);
+    if (!limit.allowed) {
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds: limit.retryAfterSeconds,
+        error: `Too many registration attempts. Please try again in ${limit.retryAfterSeconds} seconds.`
+      };
+    }
+
     const fullName = String(input.fullName || input.name || '').trim();
     const email = normalizeEmail(input.email);
     const password = String(input.password || '');
@@ -163,7 +245,7 @@ function createAuthService(options) {
       return { ok: false, status: 400, error: 'Please enter your full name (2–80 characters).' };
     }
 
-    if (!EMAIL_PATTERN.test(email)) {
+    if (!EMAIL_PATTERN.test(email) || email.length > 160) {
       return { ok: false, status: 400, error: 'Please enter a valid email address.' };
     }
 
@@ -176,8 +258,7 @@ function createAuthService(options) {
       return { ok: false, status: 400, error: 'Passwords do not match.' };
     }
 
-    const data = readStore();
-    const existing = data.users.find((u) => normalizeEmail(u.email) === email);
+    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
     if (existing) {
       return {
         ok: false,
@@ -187,32 +268,56 @@ function createAuthService(options) {
       };
     }
 
-    const user = {
+    const userRow = {
       id: 'usr_' + crypto.randomBytes(8).toString('hex'),
-      fullName,
+      full_name: fullName,
       email,
-      passwordHash: hashPassword(password),
+      password_hash: hashPassword(password),
       provider: 'Email',
-      createdAt: Date.now()
+      role: 'member',
+      created_at: Date.now()
     };
 
-    data.users.push(user);
-    const session = issueSession(data, user, rememberMe, 'Email');
-    writeStore(data);
+    const session = runTransaction(db, () => {
+      db.prepare(`
+        INSERT INTO users (id, full_name, email, password_hash, provider, role, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        userRow.id,
+        userRow.full_name,
+        userRow.email,
+        userRow.password_hash,
+        userRow.provider,
+        userRow.role,
+        userRow.created_at
+      );
+      return issueSessionInTx(userRow.id, 'Email', rememberMe);
+    });
 
     return {
       ok: true,
       status: 201,
-      user: sanitizeUser(user),
+      user: sanitizeUser(userRow),
       session
     };
   }
 
-  function login(payload) {
+  function login(payload, clientIp) {
     const input = payload || {};
+    const ip = String(clientIp || 'local');
     const email = normalizeEmail(input.email);
     const password = String(input.password || '');
     const rememberMe = Boolean(input.rememberMe);
+
+    const ipStatus = rateLimiter.check('loginIp', `ip:${ip}`);
+    if (!ipStatus.allowed) {
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds: ipStatus.retryAfterSeconds,
+        error: `Too many failed login attempts. Please wait ${ipStatus.retryAfterSeconds} seconds.`
+      };
+    }
 
     if (!EMAIL_PATTERN.test(email)) {
       return { ok: false, status: 400, error: 'Please enter a valid email address.' };
@@ -222,14 +327,40 @@ function createAuthService(options) {
       return { ok: false, status: 400, error: 'Please enter your password.' };
     }
 
-    const data = readStore();
-    const user = data.users.find((u) => normalizeEmail(u.email) === email);
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    const pairStatus = rateLimiter.check('login', `pair:${ip}:${email}`);
+    const accountStatus = rateLimiter.check('loginAcct', `acct:${email}`);
+    if (!pairStatus.allowed || !accountStatus.allowed) {
+      const retryAfterSeconds = Math.max(pairStatus.retryAfterSeconds, accountStatus.retryAfterSeconds, 1);
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds,
+        error: `Too many failed login attempts for this account. Try again in ${retryAfterSeconds} seconds.`
+      };
+    }
+
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      const pairHit = rateLimiter.consume('login', `pair:${ip}:${email}`);
+      const ipHit = rateLimiter.consume('loginIp', `ip:${ip}`);
+      const acctHit = rateLimiter.consume('loginAcct', `acct:${email}`);
+      if (!pairHit.allowed || !ipHit.allowed || !acctHit.allowed) {
+        const retryAfterSeconds = Math.max(pairHit.retryAfterSeconds, ipHit.retryAfterSeconds, acctHit.retryAfterSeconds, 1);
+        return {
+          ok: false,
+          status: 429,
+          retryAfterSeconds,
+          error: `Too many failed login attempts. Please wait ${retryAfterSeconds} seconds.`
+        };
+      }
       return { ok: false, status: 401, error: 'Invalid email or password.' };
     }
 
-    const session = issueSession(data, user, rememberMe, 'Email');
-    writeStore(data);
+    rateLimiter.reset('login', `pair:${ip}:${email}`);
+    rateLimiter.reset('loginIp', `ip:${ip}`);
+    rateLimiter.reset('loginAcct', `acct:${email}`);
+
+    const session = runTransaction(db, () => issueSessionInTx(user.id, 'Email', rememberMe));
 
     return {
       ok: true,
@@ -239,41 +370,100 @@ function createAuthService(options) {
     };
   }
 
-  function socialLogin(payload) {
-    const input = payload || {};
-    const allowedProviders = { Google: true, Facebook: true, Apple: true };
-    const provider = allowedProviders[input.provider] ? input.provider : null;
-    if (!provider) {
-      return { ok: false, status: 400, error: 'Unsupported sign-in provider.' };
-    }
-
-    const rememberMe = Boolean(input.rememberMe);
-    const email = `${provider.toLowerCase()}.member@funfusion.tv`;
-    const fullName = `${provider} Member`;
-
-    const data = readStore();
-    let user = data.users.find((u) => normalizeEmail(u.email) === email);
-    if (!user) {
-      user = {
-        id: 'usr_' + crypto.randomBytes(8).toString('hex'),
-        fullName,
-        email,
-        passwordHash: null,
-        provider,
-        createdAt: Date.now()
-      };
-      data.users.push(user);
-    }
-
-    const session = issueSession(data, user, rememberMe, provider);
-    writeStore(data);
-
+  /**
+   * Disable legacy communal social bypass accounts. Real OAuth must go through /api/auth/oauth/*.
+   */
+  function socialLogin() {
     return {
-      ok: true,
-      status: 200,
-      user: sanitizeUser(user),
-      session
+      ok: false,
+      status: 403,
+      code: 'OAUTH_NOT_CONFIGURED',
+      error:
+        'Shared social demo accounts are disabled for security. Configure OAuth credentials in .env or sign in with your personal email account.'
     };
+  }
+
+  function getProviders() {
+    return {
+      google: Boolean(googleConfig.clientId && googleConfig.clientSecret),
+      facebook: false,
+      apple: false
+    };
+  }
+
+  function startGoogleOAuth() {
+    if (!googleConfig.clientId || !googleConfig.clientSecret) {
+      return {
+        ok: false,
+        status: 501,
+        error: 'Google OAuth is not configured on this server. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.'
+      };
+    }
+    const state = crypto.randomBytes(24).toString('hex');
+    oauthStates.set(state, Date.now() + 10 * 60 * 1000);
+
+    const redirectUri = `${googleConfig.appBaseUrl}/api/auth/oauth/google/callback`;
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authUrl.searchParams.set('client_id', googleConfig.clientId);
+    authUrl.searchParams.set('redirect_uri', redirectUri);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('prompt', 'select_account');
+
+    return { ok: true, status: 302, location: authUrl.toString() };
+  }
+
+  async function completeGoogleOAuth({ code, state }) {
+    if (!googleConfig.clientId || !googleConfig.clientSecret) {
+      return { ok: false, status: 501, error: 'Google OAuth is not configured.' };
+    }
+    const expiresAt = oauthStates.get(String(state || ''));
+    oauthStates.delete(String(state || ''));
+    if (!expiresAt || expiresAt <= Date.now()) {
+      return { ok: false, status: 400, error: 'Invalid or expired OAuth state parameter.' };
+    }
+    if (!code) {
+      return { ok: false, status: 400, error: 'Missing OAuth authorization code.' };
+    }
+
+    const redirectUri = `${googleConfig.appBaseUrl}/api/auth/oauth/google/callback`;
+    const tokens = await httpsFormPost('https://oauth2.googleapis.com/token', {
+      code: String(code),
+      client_id: googleConfig.clientId,
+      client_secret: googleConfig.clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code'
+    });
+
+    const profile = await httpsJsonGet('https://openidconnect.googleapis.com/v1/userinfo', tokens.access_token);
+    if (!profile || !profile.email || profile.email_verified === false || !profile.sub) {
+      return { ok: false, status: 403, error: 'Verified email and subject claim required from Google.' };
+    }
+
+    const email = normalizeEmail(profile.email);
+    const subject = String(profile.sub);
+    const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 80) || 'Member';
+    const now = Date.now();
+
+    const result = runTransaction(db, () => {
+      let user = db.prepare('SELECT * FROM users WHERE provider = ? AND provider_subject = ?').get('Google', subject);
+      if (!user) {
+        user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+      }
+      if (!user) {
+        const newId = 'usr_' + crypto.randomBytes(8).toString('hex');
+        db.prepare(`
+          INSERT INTO users (id, full_name, email, password_hash, provider, provider_subject, role, created_at)
+          VALUES (?, ?, ?, NULL, 'Google', ?, 'member', ?)
+        `).run(newId, fullName, email, subject, now);
+        user = db.prepare('SELECT * FROM users WHERE id = ?').get(newId);
+      }
+      const session = issueSessionInTx(user.id, 'Google', true);
+      return { user: sanitizeUser(user), session };
+    });
+
+    return { ok: true, status: 200, user: result.user, session: result.session };
   }
 
   function validateSession(rawToken) {
@@ -281,21 +471,17 @@ function createAuthService(options) {
     if (!token) return { valid: false };
 
     const tokenHash = hashToken(token);
-    const data = readStore();
     const now = Date.now();
-    const beforeCount = data.sessions.length;
-    const match = data.sessions.find((s) => s.tokenHash === tokenHash);
+    const match = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash);
 
-    if (!match || Number(match.expiresAt) <= now) {
-      pruneExpired(data, now);
-      if (data.sessions.length !== beforeCount) {
-        writeStore(data);
-      }
-      return { valid: false, expired: Boolean(match && Number(match.expiresAt) <= now) };
+    if (!match || Number(match.expires_at) <= now) {
+      pruneExpired(now);
+      return { valid: false, expired: Boolean(match && Number(match.expires_at) <= now) };
     }
 
-    const user = data.users.find((u) => u.id === match.userId);
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(match.user_id);
     if (!user) {
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
       return { valid: false };
     }
 
@@ -304,9 +490,9 @@ function createAuthService(options) {
       user: sanitizeUser(user),
       session: {
         provider: match.provider || user.provider || 'Email',
-        rememberMe: Boolean(match.rememberMe),
-        createdAt: match.createdAt,
-        expiresAt: match.expiresAt
+        rememberMe: Boolean(match.remember_me),
+        createdAt: Number(match.created_at),
+        expiresAt: Number(match.expires_at)
       }
     };
   }
@@ -316,55 +502,99 @@ function createAuthService(options) {
     if (!token) return { ok: true };
 
     const tokenHash = hashToken(token);
-    const data = readStore();
     const now = Date.now();
-    pruneExpired(data, now);
-    data.sessions = data.sessions.filter((s) => s.tokenHash !== tokenHash);
-    writeStore(data);
+    runTransaction(db, () => {
+      pruneExpired(now);
+      db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    });
     return { ok: true };
   }
 
-  function requestPasswordReset(payload) {
+  /**
+   * Generate and dispatch a 6-digit password reset OTP. Never leaks the code in HTTP JSON responses.
+   */
+  async function requestPasswordReset(payload, clientIp) {
     const input = payload || {};
+    const ip = String(clientIp || 'local');
     const email = normalizeEmail(input.email);
+
     if (!EMAIL_PATTERN.test(email)) {
       return { ok: false, status: 400, error: 'Please enter a valid email address.' };
     }
 
-    const data = readStore();
-    const user = data.users.find((u) => normalizeEmail(u.email) === email);
-    if (!user) {
-      return { ok: false, status: 404, error: 'No account found with that email address.' };
+    const ipLimit = rateLimiter.consume('forgotPassword', `ip:${ip}`);
+    const acctLimit = rateLimiter.consume('forgotPassword', `acct:${email}`);
+    if (!ipLimit.allowed || !acctLimit.allowed) {
+      const retryAfterSeconds = Math.max(ipLimit.retryAfterSeconds, acctLimit.retryAfterSeconds, 1);
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds,
+        error: `Too many password reset requests. Please try again in ${retryAfterSeconds} seconds.`
+      };
     }
 
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     const now = Date.now();
-    pruneExpired(data, now);
-    data.resetCodes = data.resetCodes.filter((r) => r.userId !== user.id);
+    const expiresAt = now + resetCodeTtlMs;
+    let deliveryMode = mailer.isSmtpConfigured() ? 'smtp' : (opts.isProduction ? 'unavailable' : 'server-console');
 
-    const code = String(crypto.randomInt(100000, 999999));
-    data.resetCodes.push({
-      userId: user.id,
-      email,
-      codeHash: hashToken(code),
-      expiresAt: now + resetCodeTtlMs
-    });
-    writeStore(data);
+    if (user) {
+      const code = String(crypto.randomInt(100000, 1000000));
+      runTransaction(db, () => {
+        pruneExpired(now);
+        db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').run(user.id);
+        db.prepare(`
+          INSERT INTO password_reset_codes (user_id, email, code_hash, attempts, created_at, expires_at)
+          VALUES (?, ?, ?, 0, ?, ?)
+        `).run(user.id, email, hashToken(code), now, expiresAt);
+      });
+
+      try {
+        const sendResult = await mailer.sendPasswordResetCode(
+          email,
+          code,
+          Math.max(1, Math.round(resetCodeTtlMs / 60000))
+        );
+        if (sendResult && sendResult.mode) {
+          deliveryMode = sendResult.mode;
+        }
+      } catch {
+        // Keep response enumeration-safe even if mailer fails.
+      }
+    }
 
     return {
       ok: true,
       status: 200,
-      message: 'Verification code generated. Enter the code below to set a new password.',
-      demoResetCode: code,
-      expiresAt: now + resetCodeTtlMs
+      deliveryMode,
+      expiresAt,
+      message:
+        deliveryMode === 'smtp'
+          ? 'If an account matches that email, a 6-digit verification code has been emailed.'
+          : deliveryMode === 'console'
+          ? 'If an account matches that email, a 6-digit verification code was issued to the server terminal (configure SMTP in .env for email delivery).'
+          : 'If an account matches that email, password reset instructions have been sent.'
     };
   }
 
-  function resetPassword(payload) {
+  function resetPassword(payload, clientIp) {
     const input = payload || {};
+    const ip = String(clientIp || 'local');
     const email = normalizeEmail(input.email);
     const code = String(input.code || '').trim();
     const newPassword = String(input.newPassword || '');
     const confirmPassword = input.confirmPassword !== undefined ? String(input.confirmPassword) : newPassword;
+
+    const ipLimit = rateLimiter.check('resetPassword', `ip:${ip}`);
+    if (!ipLimit.allowed) {
+      return {
+        ok: false,
+        status: 429,
+        retryAfterSeconds: ipLimit.retryAfterSeconds,
+        error: `Too many reset verification attempts. Try again in ${ipLimit.retryAfterSeconds} seconds.`
+      };
+    }
 
     if (!EMAIL_PATTERN.test(email)) {
       return { ok: false, status: 400, error: 'Please enter a valid email address.' };
@@ -381,23 +611,42 @@ function createAuthService(options) {
       return { ok: false, status: 400, error: 'Passwords do not match.' };
     }
 
-    const data = readStore();
     const now = Date.now();
-    const user = data.users.find((u) => normalizeEmail(u.email) === email);
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     const codeHash = hashToken(code);
-    const resetEntry = data.resetCodes.find(
-      (r) => user && r.userId === user.id && r.codeHash === codeHash && Number(r.expiresAt) > now
-    );
+    const resetEntry = user
+      ? db.prepare('SELECT * FROM password_reset_codes WHERE user_id = ? AND expires_at > ? ORDER BY id DESC LIMIT 1').get(user.id, now)
+      : null;
 
-    if (!user || !resetEntry) {
+    if (!user || !resetEntry || resetEntry.code_hash !== codeHash) {
+      rateLimiter.consume('resetPassword', `ip:${ip}`);
+      if (resetEntry) {
+        const nextAttempts = (Number(resetEntry.attempts) || 0) + 1;
+        if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+          db.prepare('DELETE FROM password_reset_codes WHERE id = ?').run(resetEntry.id);
+          return {
+            ok: false,
+            status: 429,
+            error: 'Too many invalid verification attempts. That reset code has been invalidated; please request a new one.'
+          };
+        }
+        db.prepare('UPDATE password_reset_codes SET attempts = ? WHERE id = ?').run(nextAttempts, resetEntry.id);
+      }
       return { ok: false, status: 400, error: 'Invalid or expired verification code.' };
     }
 
-    user.passwordHash = hashPassword(newPassword);
-    user.updatedAt = now;
-    data.resetCodes = data.resetCodes.filter((r) => r.userId !== user.id);
-    data.sessions = data.sessions.filter((s) => s.userId !== user.id);
-    writeStore(data);
+    rateLimiter.reset('resetPassword', `ip:${ip}`);
+    rateLimiter.reset('login', `acct:${email}`);
+
+    runTransaction(db, () => {
+      db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+        hashPassword(newPassword),
+        now,
+        user.id
+      );
+      db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').run(user.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    });
 
     return {
       ok: true,
@@ -407,13 +656,17 @@ function createAuthService(options) {
   }
 
   return {
-    storePath,
+    dbWrapper,
+    db,
     validatePassword,
     hashPassword,
     verifyPassword,
     register,
     login,
     socialLogin,
+    getProviders,
+    startGoogleOAuth,
+    completeGoogleOAuth,
     validateSession,
     logout,
     requestPasswordReset,

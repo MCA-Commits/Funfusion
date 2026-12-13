@@ -1,103 +1,87 @@
-# FunFusion — Entertainment, Streaming & Reviews Web Application
+# FunFusion — Movies, Series, Watchlist & Editorial Reviews
 
-**FunFusion** is a modular entertainment discovery, watchlist, and editorial review web application built with **HTML5**, **CSS3**, and **Vanilla JavaScript** (plus a zero-dependency Node.js static server for local development and testing).
-
----
-
-## Technologies Used
-
-- **HTML5** – Semantic multi-page structure and accessible modals/forms.
-- **CSS3** – Shared design tokens (`shared/css/theme.css`), responsive CSS Grid/Flexbox layouts, and smooth transitions.
-- **Vanilla JavaScript** – Modular client-side state, catalog filtering, watchlist management, and interactive blogs/reviews.
-- **LocalStorage** – Browser persistence for user session (`FunFusionSession`), watchlist/favourites (`FunFusionWatchlist_v1`), and blogs/reviews (`entertainment_blogs_reviews_v1`).
-- **Node.js (Built-ins Only)** – Zero-dependency static HTTP server (`server.js`) and test suites.
+**FunFusion** is a zero-external-dependency full-stack web application built with **HTML5**, **CSS3**, **Vanilla JavaScript (UMD)**, and **Node.js built-in modules (`http`, `fs`, `path`, `crypto`, `tls`, `node:sqlite`)** running on Node.js 22+.
 
 ---
 
-## Project Structure
+## Core Architecture & Technology Stack
 
-```text
-Funfusion/
-├── index.html                        # Main FunFusion Homepage (Hero, Catalog, Editorial Spotlight)
-├── package.json                      # Root start & test scripts
-├── server.js                         # Zero-dependency Node static server for the entire app
-├── README.md
-│
-├── shared/                           # Shared styling, navigation, and browser state utilities
-│   ├── css/
-│   │   └── theme.css
-│   └── js/
-│       ├── catalog.js                # Curated Movies & TV Shows catalog + vector poster art
-│       ├── navbar.js                 # Shared responsive navbar & footer across modules
-│       ├── session.js                # FunFusionSession localStorage helper
-│       └── watchlist.js              # FunFusionWatchlist_v1 localStorage helper
-│
-├── home/                             # Homepage styles, logic, and /home/ redirect entry
-│   ├── index.html                    # Redirects cleanly to ../index.html
-│   ├── home.css
-│   └── home.js
-│
-├── login/                            # Split-card Login & Sign Up module
-│   ├── assets/
-│   │   └── poster-collage.jpg
-│   ├── index.html
-│   ├── login.css
-│   └── login.js
-│
-├── blog-review/                      # Standalone & integrated Editorial Blogs & Reviews module
-│   ├── index.html
-│   ├── package.json
-│   ├── server.js
-│   ├── README.md
-│   ├── src/
-│   │   ├── blogsReviewsModule.js
-│   │   ├── components/renderers.js
-│   │   ├── core/store.js
-│   │   ├── data/seedData.js
-│   │   └── styles/blogs-reviews.css
-│   └── tests/store.test.js
-│
-├── watchlist-favourites/             # Personal Watchlist, Favourites & Watched library
-│   ├── index.html
-│   ├── watchlist.css
-│   └── watchlist.js
-│
-└── tests/
-    └── funfusion.test.js             # Shared, Watchlist, Catalog & HTTP server integration tests
+- **Backend (`server.js`, `server/`)**: Zero-dependency Node HTTP server enforcing route-level `302` authentication guards, `HttpOnly; SameSite=Lax` cookies, strict static-asset allowlisting, Content Security Policy (`script-src 'self'`), security headers, JSON `Content-Type` validation (`415`), and SQLite-backed sliding-window rate limiting (`429`).
+- **Database (`server/db.js`, `data/funfusion.sqlite`)**: Relational SQLite database (WAL mode, foreign keys, `IMMEDIATE` transactions) storing `users`, `sessions`, `password_reset_codes`, `rate_limits`, `movies`, `watchlists`, `blogs`, `blog_comments`, `blog_bookmarks`, `reviews`, and `review_helpful_votes`.
+- **Frontend (`login/`, `home/`, `watchlist-favourites/`, `blog-review/`, `shared/`)**: Dark cinema UI (`#090c12` / `#f20c18`), responsive grids (`320px` to `1920px`), real poster images with graceful SVG fallback, privacy-enhanced YouTube video embeds (`youtube-nocookie.com`) + Related Videos + 24s Canvas/WebAudio offline fallback preview, and accessible modals/toasts.
+
+---
+
+## Quick Start (Windows / macOS / Linux)
+
+**Prerequisites:** Node.js **22+** (built-in `node:sqlite` support). No `npm install` packages required!
+
+### 1. Configure Environment Variables (Optional for External Providers)
+
+```bash
+cp .env.example .env
 ```
 
----
+Key environment variables (all optional for local run):
 
-## Core Modules
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `PORT` / `HOST` | Server listen port and bind address | `4173` / `127.0.0.1` |
+| `NODE_ENV` | `development` or `production` | `development` |
+| `FUNFUSION_SESSION_SECRET` | HMAC secret pepper for stored session/OTP hashes | `""` (raw SHA-256 fallback) |
+| `FUNFUSION_COOKIE_SECURE` | Set `true` behind HTTPS/TLS reverse proxies | `false` |
+| `TMDB_API_KEY` / `TMDB_READ_ACCESS_TOKEN` | Enable live TMDB posters, metadata & official trailers sync | `""` |
+| `YOUTUBE_API_KEY` | Enable YouTube Data API v3 promo/interview sync | `""` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enable real Google OAuth 2.0 login (`/api/auth/oauth/google`) | `""` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Send real password-reset verification emails (never exposed in API JSON) | Dev mode logs to server terminal |
 
-1. **Homepage (`index.html`, `home/`)**
-   - Interactive featured title spotlight with FunFusion Originals collage preview.
-   - Live metrics synced with the catalog, Watchlist, and Blogs & Reviews store.
-   - Filterable and searchable Movies & TV catalog (`All`, `Movies`, `TV Shows`, genres, sorting) with title detail modal.
-   - Live Editorial Blogs & Community Reviews spotlight with spoiler-safe cards linking into `blog-review/`.
+### 2. Initialize / Migrate SQLite Database
 
-2. **Login (`login/`)**
-   - Responsive split-card UI pairing the cinematic poster collage with a `#222222` auth panel and `#f20c18` branding.
-   - Email validation, Sign In / Create Account toggle, demo social sign-in buttons, and `FunFusionSession` persistence.
+Creates a timestamped pre-migration backup of any legacy `data/auth-store.json` or `data/app-data.json` inside `data/backups/`, then initializes all tables cleanly inside SQLite:
 
-3. **Blogs & Reviews (`blog-review/`)**
-   - Editorial essays, reader comments, critic & audience reviews, 5★–1★ distribution filter, spoiler reveal toggle, helpful upvotes, bookmarks, and publish modals.
-   - Works both integrated inside FunFusion and standalone via `npm start` in `blog-review/`.
+```bash
+npm run migrate
+```
 
-4. **Watchlist & Favourites (`watchlist-favourites/`)**
-   - Tabbed personal library (`All Saved`, `Watchlist`, `Favourites`, `Watched`), live search, type filtering, quick status toggles, and deep links to reviews.
+### 3. Start the Application
 
----
-
-## Running Locally & Testing
-
-### Run the full FunFusion app
 ```bash
 npm start
 ```
-Then open `http://127.0.0.1:4173` in your browser.
 
-### Run all tests
+Open `http://127.0.0.1:4173` in your browser. Unauthenticated visitors start at `/login/index.html` and redirect automatically to `/home/index.html` after signing in.
+
+*(To run the Editorial Blogs & Reviews module standalone: `npm --prefix blog-review start`.)*
+
+---
+
+## Database Backup, Restore & Catalog Sync
+
+- **Manual Backup:**
+  ```bash
+  npm run backup
+  ```
+  Creates a timestamped backup inside `data/backups/`.
+- **Restore from Backup:**
+  Stop `node server.js`, copy the chosen `.sqlite` snapshot (and remove stale `-wal`/`-shm` files if switching files) back to `data/funfusion.sqlite`, then restart `npm start`.
+- **Optional External Catalog Sync (requires TMDB/YouTube API keys in `.env`):**
+  ```bash
+  npm run sync-catalog
+  ```
+
+---
+
+## REST API Summary
+
+- **Auth (`/api/auth/*`):** `GET /session`, `GET /providers`, `GET /oauth/google`, `GET /oauth/google/callback`, `POST /register`, `POST /login`, `POST /forgot-password`, `POST /reset-password`, `POST /logout`
+- **Catalog (`/api/catalog*`, Auth required):** `GET /api/catalog`, `GET /api/catalog/:id`, `GET /api/catalog/:id/videos`, `POST /api/catalog/:id/sync`
+- **Watchlist (`/api/watchlist`, Auth required):** `GET /api/watchlist`, `PUT / POST /api/watchlist`
+- **Blogs & Reviews (`/api/blogs-reviews*`, Auth required):** `GET /api/blogs-reviews`, `POST /blogs`, `PATCH / DELETE /blogs/:id`, `POST /blogs/:id/bookmark`, `POST /blogs/:id/comments`, `DELETE /blogs/:id/comments/:commentId`, `POST /reviews`, `PATCH / DELETE /reviews/:id`, `POST /reviews/:id/helpful`, `POST /reset`
+
+---
+
+## Running Tests
+
 ```bash
 npm test
 npm --prefix blog-review test

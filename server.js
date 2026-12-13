@@ -3,11 +3,14 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { getConfig } = require('./server/env.js');
+const { createDatabase } = require('./server/db.js');
 const { createAuthService } = require('./server/authService.js');
 const { createDataService } = require('./server/dataService.js');
+const { createCatalogService } = require('./server/catalogService.js');
 
-const PORT = Number(process.env.PORT) || 4173;
 const ROOT_DIR = __dirname;
+const REAL_ROOT_DIR = fs.realpathSync(ROOT_DIR);
 const SESSION_COOKIE_NAME = 'ff_session';
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -40,14 +43,73 @@ const PROTECTED_HTML_PATHS = new Set([
 const LOGIN_HTML_PATHS = new Set(['/login', '/login/', '/login/index.html']);
 const ROOT_ENTRY_PATHS = new Set(['/', '/index.html']);
 
+const ALLOWED_STATIC_EXACT = new Set([
+  'index.html',
+  'login/index.html',
+  'login/login.css',
+  'login/login.js',
+  'home/index.html',
+  'home/home.css',
+  'home/home.js',
+  'watchlist-favourites/index.html',
+  'watchlist-favourites/watchlist.css',
+  'watchlist-favourites/watchlist.js',
+  'blog-review/index.html',
+  'blog-review/favicon.svg'
+]);
+
+const ALLOWED_STATIC_PREFIXES = [
+  'login/assets/',
+  'shared/assets/',
+  'shared/css/',
+  'shared/js/',
+  'blog-review/src/'
+];
+
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' https://image.tmdb.org https://i.ytimg.com data:",
+  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
+  "connect-src 'self'",
+  "media-src 'self' mediastream: blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ');
+
+function isAllowedPublicPath(normalizedRel) {
+  if (!normalizedRel) return false;
+  const parts = normalizedRel.split('/');
+  if (parts.some((seg) => !seg || seg.startsWith('.'))) {
+    return false;
+  }
+  if (ALLOWED_STATIC_EXACT.has(normalizedRel)) {
+    return true;
+  }
+  return ALLOWED_STATIC_PREFIXES.some((prefix) => normalizedRel.startsWith(prefix));
+}
+
+function baseSecurityHeaders() {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+  };
+}
+
 function sendText(res, statusCode, message, extraHeaders) {
   res.writeHead(
     statusCode,
     Object.assign(
       {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff'
+        'Content-Type': 'text/plain; charset=utf-8'
       },
+      baseSecurityHeaders(),
       extraHeaders || {}
     )
   );
@@ -60,9 +122,9 @@ function sendJson(res, statusCode, payload, extraHeaders) {
     Object.assign(
       {
         'Content-Type': 'application/json; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store'
       },
+      baseSecurityHeaders(),
       extraHeaders || {}
     )
   );
@@ -75,9 +137,9 @@ function sendRedirect(res, location, method, extraHeaders) {
     Object.assign(
       {
         Location: location,
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'X-Content-Type-Options': 'nosniff'
+        'Cache-Control': 'no-store, no-cache, must-revalidate'
       },
+      baseSecurityHeaders(),
       extraHeaders || {}
     )
   );
@@ -117,25 +179,60 @@ function extractSessionToken(req) {
   return cookies[SESSION_COOKIE_NAME] || '';
 }
 
-function buildSessionCookie(token, maxAgeSeconds) {
+function isRequestHttps(req, forceSecure) {
+  if (forceSecure) return true;
+  if (req && req.socket && req.socket.encrypted) return true;
+  const proto = req && req.headers && req.headers['x-forwarded-proto'];
+  return Boolean(proto && /^https$/i.test(String(proto).split(',')[0].trim()));
+}
+
+function buildSessionCookie(token, maxAgeSeconds, secureCookie) {
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax'
   ];
+  if (secureCookie) {
+    parts.push('Secure');
+  }
   if (typeof maxAgeSeconds === 'number' && maxAgeSeconds > 0) {
     parts.push(`Max-Age=${maxAgeSeconds}`);
   }
   return parts.join('; ');
 }
 
-function buildClearSessionCookie() {
-  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+function buildClearSessionCookie(secureCookie) {
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax${secureCookie ? '; Secure' : ''}; Max-Age=0`;
+}
+
+function getClientIp(req) {
+  const forwarded = req && req.headers && req.headers['x-forwarded-for'];
+  if (forwarded) {
+    return String(forwarded).split(',')[0].trim() || '127.0.0.1';
+  }
+  return (req && req.socket && req.socket.remoteAddress) || '127.0.0.1';
+}
+
+function validateJsonContentType(req) {
+  const headers = req && req.headers ? req.headers : {};
+  const ct = String(headers['content-type'] || '').trim();
+  const isMockBody = req && req.body !== undefined && typeof req.on !== 'function';
+  if (!ct) {
+    if (isMockBody) return true;
+    const len = Number(headers['content-length'] || 0);
+    return len === 0 ? false : false;
+  }
+  return /\bapplication\/json\b/i.test(ct);
 }
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    if (!validateJsonContentType(req)) {
+      reject(new Error('UNSUPPORTED_MEDIA_TYPE'));
+      return;
+    }
+
     if (req.body !== undefined && typeof req.on !== 'function') {
       if (typeof req.body === 'string') {
         try {
@@ -183,15 +280,60 @@ function readJsonBody(req) {
 
 function createAppServer(options) {
   const opts = options || {};
-  const authService = opts.authService || createAuthService({ storePath: opts.authStorePath });
-  const dataService = opts.dataService || createDataService({ storePath: opts.dataStorePath });
+  const cfg = Object.assign(getConfig(), opts.config || {});
+  const dbWrapper =
+    opts.dbWrapper ||
+    createDatabase({
+      dbPath: opts.dbPath,
+      legacyAuthPath: opts.authStorePath,
+      legacyDataPath: opts.dataStorePath
+    });
+
+  const authService =
+    opts.authService ||
+    createAuthService({
+      dbWrapper,
+      sessionSecret: opts.sessionSecret !== undefined ? opts.sessionSecret : cfg.sessionSecret,
+      smtp: opts.smtp || cfg.smtp,
+      isProduction: opts.isProduction !== undefined ? opts.isProduction : cfg.isProduction,
+      silentConsole: opts.silentConsole,
+      onResetCode: opts.onResetCode,
+      rateLimitRules: opts.rateLimitRules,
+      shortSessionTtlMs: opts.shortSessionTtlMs,
+      rememberSessionTtlMs: opts.rememberSessionTtlMs,
+      googleClientId: cfg.googleClientId,
+      googleClientSecret: cfg.googleClientSecret,
+      appBaseUrl: cfg.appBaseUrl
+    });
+
+  const dataService =
+    opts.dataService ||
+    createDataService({
+      dbWrapper,
+      seedData: opts.seedData
+    });
+
+  const catalogService =
+    opts.catalogService ||
+    createCatalogService({
+      dbWrapper,
+      tmdbApiKey: cfg.tmdbApiKey,
+      tmdbAccessToken: cfg.tmdbAccessToken,
+      youtubeApiKey: cfg.youtubeApiKey
+    });
 
   function requireAuthenticatedUser(req, res) {
     const token = extractSessionToken(req);
     const check = authService.validateSession(token);
+    const secure = isRequestHttps(req, cfg.cookieSecure);
     if (!check.valid || !check.user) {
-      const headers = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
-      sendJson(res, 401, { ok: false, authenticated: false, expired: Boolean(check.expired), error: 'Authentication required.' }, headers);
+      const headers = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
+      sendJson(
+        res,
+        401,
+        { ok: false, authenticated: false, expired: Boolean(check.expired), error: 'Authentication required.' },
+        headers
+      );
       return null;
     }
     return check.user;
@@ -201,13 +343,93 @@ function createAppServer(options) {
     try {
       return await readJsonBody(req);
     } catch (err) {
-      if (err && err.message === 'PAYLOAD_TOO_LARGE') {
+      if (err && err.message === 'UNSUPPORTED_MEDIA_TYPE') {
+        sendJson(res, 415, { ok: false, error: 'Content-Type must be application/json.' });
+      } else if (err && err.message === 'PAYLOAD_TOO_LARGE') {
         sendJson(res, 413, { ok: false, error: 'Request payload is too large.' });
       } else {
         sendJson(res, 400, { ok: false, error: 'Invalid JSON request body.' });
       }
       return null;
     }
+  }
+
+  function sendRateLimitedOrError(res, result, extraHeaders) {
+    const hdrs = Object.assign({}, extraHeaders || {});
+    if (result.status === 429 && result.retryAfterSeconds) {
+      hdrs['Retry-After'] = String(result.retryAfterSeconds);
+    }
+    sendJson(
+      res,
+      result.status,
+      {
+        ok: false,
+        code: result.code,
+        error: result.error,
+        errors: result.errors,
+        retryAfterSeconds: result.retryAfterSeconds
+      },
+      hdrs
+    );
+  }
+
+  async function handleCatalogApi(req, res, pathname, queryString) {
+    const user = requireAuthenticatedUser(req, res);
+    if (!user) return;
+
+    if (pathname === '/api/catalog' && req.method === 'GET') {
+      const params = new URLSearchParams(queryString || '');
+      const items = catalogService.listCatalog({
+        type: params.get('type') || 'All',
+        genre: params.get('genre') || 'All',
+        language: params.get('language') || 'All',
+        search: params.get('search') || '',
+        sort: params.get('sort') || 'featured'
+      });
+      sendJson(res, 200, {
+        ok: true,
+        items,
+        providers: catalogService.getProviderStatus()
+      });
+      return;
+    }
+
+    const videosMatch = pathname.match(/^\/api\/catalog\/([^/]+)\/videos$/);
+    if (videosMatch && req.method === 'GET') {
+      const payload = catalogService.getVideosForMovie(videosMatch[1]);
+      if (!payload) {
+        sendJson(res, 404, { ok: false, error: 'Catalog item not found.' });
+        return;
+      }
+      sendJson(res, 200, Object.assign({ ok: true }, payload));
+      return;
+    }
+
+    const syncMatch = pathname.match(/^\/api\/catalog\/([^/]+)\/sync$/);
+    if (syncMatch && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
+      try {
+        const result = await catalogService.syncMovieWithProviders(syncMatch[1]);
+        sendJson(res, result.status, result);
+      } catch (err) {
+        sendJson(res, 502, { ok: false, error: `Upstream metadata sync failed: ${err.message}` });
+      }
+      return;
+    }
+
+    const itemMatch = pathname.match(/^\/api\/catalog\/([^/]+)$/);
+    if (itemMatch && req.method === 'GET') {
+      const item = catalogService.getMovieById(itemMatch[1]);
+      if (!item) {
+        sendJson(res, 404, { ok: false, error: 'Catalog item not found.' });
+        return;
+      }
+      sendJson(res, 200, { ok: true, item });
+      return;
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Catalog endpoint not found.' });
   }
 
   async function handleWatchlistApi(req, res, pathname) {
@@ -247,6 +469,8 @@ function createAppServer(options) {
     }
 
     if (pathname === '/api/blogs-reviews/reset' && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
       const data = dataService.resetUserDemoState(user.id);
       sendJson(res, 200, { ok: true, data });
       return;
@@ -256,6 +480,13 @@ function createAppServer(options) {
       const body = await parseJsonOrRespond(req, res);
       if (!body) return;
       const result = dataService.addBlog(user, body);
+      sendJson(res, result.status, result);
+      return;
+    }
+
+    const commentItemMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)\/comments\/([^/]+)$/);
+    if (commentItemMatch && req.method === 'DELETE') {
+      const result = dataService.deleteBlogComment(user.id, commentItemMatch[1], commentItemMatch[2]);
       sendJson(res, result.status, result);
       return;
     }
@@ -271,16 +502,27 @@ function createAppServer(options) {
 
     const blogBookmarkMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)\/bookmark$/);
     if (blogBookmarkMatch && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
       const result = dataService.toggleBookmark(user.id, blogBookmarkMatch[1]);
       sendJson(res, result.status, result);
       return;
     }
 
     const blogItemMatch = pathname.match(/^\/api\/blogs-reviews\/blogs\/([^/]+)$/);
-    if (blogItemMatch && req.method === 'DELETE') {
-      const result = dataService.deleteBlog(user.id, blogItemMatch[1]);
-      sendJson(res, result.status, result);
-      return;
+    if (blogItemMatch) {
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+        const body = await parseJsonOrRespond(req, res);
+        if (!body) return;
+        const result = dataService.updateBlog(user.id, blogItemMatch[1], body);
+        sendJson(res, result.status, result);
+        return;
+      }
+      if (req.method === 'DELETE') {
+        const result = dataService.deleteBlog(user.id, blogItemMatch[1]);
+        sendJson(res, result.status, result);
+        return;
+      }
     }
 
     if (pathname === '/api/blogs-reviews/reviews' && req.method === 'POST') {
@@ -293,23 +535,36 @@ function createAppServer(options) {
 
     const reviewHelpfulMatch = pathname.match(/^\/api\/blogs-reviews\/reviews\/([^/]+)\/helpful$/);
     if (reviewHelpfulMatch && req.method === 'POST') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
       const result = dataService.toggleHelpful(user.id, reviewHelpfulMatch[1]);
       sendJson(res, result.status, result);
       return;
     }
 
     const reviewItemMatch = pathname.match(/^\/api\/blogs-reviews\/reviews\/([^/]+)$/);
-    if (reviewItemMatch && req.method === 'DELETE') {
-      const result = dataService.deleteReview(user.id, reviewItemMatch[1]);
-      sendJson(res, result.status, result);
-      return;
+    if (reviewItemMatch) {
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+        const body = await parseJsonOrRespond(req, res);
+        if (!body) return;
+        const result = dataService.updateReview(user.id, reviewItemMatch[1], body);
+        sendJson(res, result.status, result);
+        return;
+      }
+      if (req.method === 'DELETE') {
+        const result = dataService.deleteReview(user.id, reviewItemMatch[1]);
+        sendJson(res, result.status, result);
+        return;
+      }
     }
 
     sendJson(res, 404, { ok: false, error: 'Blogs & Reviews endpoint not found.' });
   }
 
-  async function handleAuthApi(req, res, pathname) {
+  async function handleAuthApi(req, res, pathname, queryString) {
     const token = extractSessionToken(req);
+    const clientIp = getClientIp(req);
+    const secure = isRequestHttps(req, cfg.cookieSecure);
 
     if (pathname === '/api/auth/session') {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -318,7 +573,7 @@ function createAppServer(options) {
       }
       const check = authService.validateSession(token);
       if (!check.valid) {
-        const headers = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
+        const headers = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
         sendJson(res, 401, { authenticated: false, expired: Boolean(check.expired) }, headers);
         return;
       }
@@ -330,87 +585,114 @@ function createAppServer(options) {
       return;
     }
 
+    if (pathname === '/api/auth/providers' && req.method === 'GET') {
+      sendJson(res, 200, { ok: true, providers: authService.getProviders() });
+      return;
+    }
+
+    if (pathname === '/api/auth/oauth/google' && req.method === 'GET') {
+      const start = authService.startGoogleOAuth();
+      if (!start.ok) {
+        sendRedirect(res, `/login/index.html?error=${encodeURIComponent(start.error)}`, req.method);
+        return;
+      }
+      sendRedirect(res, start.location, req.method);
+      return;
+    }
+
+    if (pathname === '/api/auth/oauth/google/callback' && req.method === 'GET') {
+      const params = new URLSearchParams(queryString || '');
+      try {
+        const done = await authService.completeGoogleOAuth({
+          code: params.get('code') || '',
+          state: params.get('state') || ''
+        });
+        if (!done.ok) {
+          sendRedirect(res, `/login/index.html?error=${encodeURIComponent(done.error)}`, req.method);
+          return;
+        }
+        sendRedirect(res, '/home/index.html', req.method, {
+          'Set-Cookie': buildSessionCookie(done.session.token, done.session.maxAgeSeconds, secure)
+        });
+      } catch {
+        sendRedirect(res, `/login/index.html?error=${encodeURIComponent('Google sign-in verification failed.')}`, req.method);
+      }
+      return;
+    }
+
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed' }, { Allow: 'POST' });
       return;
     }
 
     if (pathname === '/api/auth/logout') {
+      const body = await parseJsonOrRespond(req, res);
+      if (!body) return;
       authService.logout(token);
       sendJson(
         res,
         200,
         { ok: true, message: 'Signed out successfully.' },
-        { 'Set-Cookie': buildClearSessionCookie() }
+        { 'Set-Cookie': buildClearSessionCookie(secure) }
       );
       return;
     }
 
-    let body;
-    try {
-      body = await readJsonBody(req);
-    } catch (err) {
-      if (err && err.message === 'PAYLOAD_TOO_LARGE') {
-        sendJson(res, 413, { ok: false, error: 'Request payload is too large.' });
-      } else {
-        sendJson(res, 400, { ok: false, error: 'Invalid JSON request body.' });
-      }
-      return;
-    }
+    const body = await parseJsonOrRespond(req, res);
+    if (!body) return;
 
     if (pathname === '/api/auth/register') {
-      const result = authService.register(body);
+      const result = authService.register(body, clientIp);
       if (!result.ok) {
-        sendJson(res, result.status, { ok: false, code: result.code, error: result.error, errors: result.errors });
+        sendRateLimitedOrError(res, result);
         return;
       }
       sendJson(
         res,
         result.status,
         { ok: true, user: result.user, session: result.session },
-        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
+        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds, secure) }
       );
       return;
     }
 
     if (pathname === '/api/auth/login') {
-      const result = authService.login(body);
+      const result = authService.login(body, clientIp);
       if (!result.ok) {
-        sendJson(res, result.status, { ok: false, error: result.error });
+        sendRateLimitedOrError(res, result);
         return;
       }
       sendJson(
         res,
         result.status,
         { ok: true, user: result.user, session: result.session },
-        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
+        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds, secure) }
       );
       return;
     }
 
     if (pathname === '/api/auth/social') {
       const result = authService.socialLogin(body);
-      if (!result.ok) {
-        sendJson(res, result.status, { ok: false, error: result.error });
-        return;
-      }
-      sendJson(
-        res,
-        result.status,
-        { ok: true, user: result.user, session: result.session },
-        { 'Set-Cookie': buildSessionCookie(result.session.token, result.session.maxAgeSeconds) }
-      );
+      sendJson(res, result.status, { ok: false, code: result.code, error: result.error });
       return;
     }
 
     if (pathname === '/api/auth/forgot-password') {
-      const result = authService.requestPasswordReset(body);
+      const result = await authService.requestPasswordReset(body, clientIp);
+      if (!result.ok) {
+        sendRateLimitedOrError(res, result);
+        return;
+      }
       sendJson(res, result.status, result);
       return;
     }
 
     if (pathname === '/api/auth/reset-password') {
-      const result = authService.resetPassword(body);
+      const result = authService.resetPassword(body, clientIp);
+      if (!result.ok) {
+        sendRateLimitedOrError(res, result);
+        return;
+      }
       sendJson(res, result.status, result);
       return;
     }
@@ -435,7 +717,14 @@ function createAppServer(options) {
     }
 
     if (rawPath.startsWith('/api/auth/')) {
-      handleAuthApi(req, res, rawPath).catch(() => {
+      handleAuthApi(req, res, rawPath, queryString).catch(() => {
+        sendJson(res, 500, { ok: false, error: 'Internal server error.' });
+      });
+      return;
+    }
+
+    if (rawPath === '/api/catalog' || rawPath.startsWith('/api/catalog/')) {
+      handleCatalogApi(req, res, rawPath, queryString).catch(() => {
         sendJson(res, 500, { ok: false, error: 'Internal server error.' });
       });
       return;
@@ -468,18 +757,8 @@ function createAppServer(options) {
       return;
     }
 
-    // Never expose internal server code or auth data store over static HTTP.
-    const normalizedRel = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
-    if (
-      normalizedRel === 'server.js' ||
-      normalizedRel.startsWith('server/') ||
-      normalizedRel.startsWith('data/')
-    ) {
-      sendText(res, 403, 'Forbidden');
-      return;
-    }
-
     const token = extractSessionToken(req);
+    const secure = isRequestHttps(req, cfg.cookieSecure);
     const sessionCheck = token ? authService.validateSession(token) : { valid: false };
     const isAuthed = Boolean(sessionCheck.valid);
 
@@ -499,10 +778,17 @@ function createAppServer(options) {
     if (PROTECTED_HTML_PATHS.has(rawPath)) {
       if (!isAuthed) {
         const nextUrl = encodeURIComponent(rawPath + queryString);
-        const extra = token ? { 'Set-Cookie': buildClearSessionCookie() } : {};
+        const extra = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
         sendRedirect(res, `/login/index.html?next=${nextUrl}`, req.method, extra);
         return;
       }
+    }
+
+    const normalizedDirectRel = path.relative(ROOT_DIR, resolvedPath).replace(/\\/g, '/');
+    const isDirShortcut = PROTECTED_HTML_PATHS.has(rawPath) || LOGIN_HTML_PATHS.has(rawPath);
+    if (!isDirShortcut && !isAllowedPublicPath(normalizedDirectRel)) {
+      sendText(res, 403, 'Forbidden');
+      return;
     }
 
     fs.stat(resolvedPath, (statErr, stats) => {
@@ -512,24 +798,41 @@ function createAppServer(options) {
       }
 
       const filePath = stats.isDirectory() ? path.join(resolvedPath, 'index.html') : resolvedPath;
-      if (!filePath.startsWith(ROOT_DIR + path.sep)) {
+      let realFile;
+      try {
+        realFile = fs.realpathSync(filePath);
+      } catch {
+        sendText(res, 404, 'Not Found');
+        return;
+      }
+
+      if (!realFile.startsWith(REAL_ROOT_DIR + path.sep)) {
         sendText(res, 403, 'Forbidden');
         return;
       }
 
-      fs.readFile(filePath, (readErr, content) => {
+      const normalizedRel = path.relative(REAL_ROOT_DIR, realFile).replace(/\\/g, '/');
+      if (!isAllowedPublicPath(normalizedRel)) {
+        sendText(res, 403, 'Forbidden');
+        return;
+      }
+
+      fs.readFile(realFile, (readErr, content) => {
         if (readErr) {
           sendText(res, 404, 'Not Found');
           return;
         }
 
-        const ext = path.extname(filePath).toLowerCase();
-        const headers = {
-          'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-          'X-Content-Type-Options': 'nosniff'
-        };
+        const ext = path.extname(realFile).toLowerCase();
+        const headers = Object.assign(
+          {
+            'Content-Type': MIME_TYPES[ext] || 'application/octet-stream'
+          },
+          baseSecurityHeaders()
+        );
         if (ext === '.html') {
           headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+          headers['Content-Security-Policy'] = CSP_HEADER;
         }
         res.writeHead(200, headers);
         if (req.method === 'HEAD') {
@@ -543,18 +846,22 @@ function createAppServer(options) {
 
   const server = http.createServer(handleRequest);
   server.handleRequest = handleRequest;
+  server.dbWrapper = dbWrapper;
   server.authService = authService;
   server.dataService = dataService;
+  server.catalogService = catalogService;
   return server;
 }
 
-const defaultServer = createAppServer();
-defaultServer.createAppServer = createAppServer;
-
 if (require.main === module) {
-  defaultServer.listen(PORT, '127.0.0.1', () => {
-    console.log(`FunFusion running at http://127.0.0.1:${PORT}`);
+  const cfg = getConfig();
+  const appServer = createAppServer({ config: cfg });
+  appServer.listen(cfg.port, cfg.host, () => {
+    console.log(`FunFusion running at http://${cfg.host}:${cfg.port} (SQLite WAL mode)`);
   });
+  module.exports = appServer;
+} else {
+  module.exports = {
+    createAppServer
+  };
 }
-
-module.exports = defaultServer;

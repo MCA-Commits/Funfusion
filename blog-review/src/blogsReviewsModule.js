@@ -45,8 +45,36 @@
 
     var r = NS.renderers;
     var apiBase = typeof config.apiBase === 'string' ? config.apiBase.replace(/\/+$/, '') : '';
+    var authorLocked = Boolean(config.authorLocked);
     var previousBodyOverflow = null;
     var lastModalTrigger = null;
+
+    function clonePersisted(persisted) {
+      return JSON.parse(JSON.stringify(persisted));
+    }
+
+    function getVerifiedAuthorName() {
+      if (global.FunFusionSession && typeof global.FunFusionSession.getDisplayName === 'function' && global.FunFusionSession.isAuthenticated()) {
+        return global.FunFusionSession.getDisplayName();
+      }
+      return config.defaultReviewerName || '';
+    }
+
+    function notifyError(message) {
+      var msg = String(message || 'Request failed. Please try again.');
+      if (global.FunFusionUI && typeof global.FunFusionUI.showToast === 'function') {
+        global.FunFusionUI.showToast({ message: msg, variant: 'error' });
+      } else {
+        store.setUi({ errorBanner: msg });
+        render(false);
+      }
+    }
+
+    function notifySuccess(message) {
+      if (global.FunFusionUI && typeof global.FunFusionUI.showToast === 'function') {
+        global.FunFusionUI.showToast({ message: message, variant: 'success' });
+      }
+    }
 
     function getModalFocusableElements(modalEl) {
       if (global.FunFusionUI && typeof global.FunFusionUI.getFocusableElements === 'function') {
@@ -101,35 +129,43 @@
 
     function apiRequest(pathSuffix, method, payload) {
       if (!apiBase || typeof fetch !== 'function') return Promise.resolve(null);
+      var m = method || 'GET';
       var opts = {
-        method: method || 'GET',
+        method: m,
         credentials: 'same-origin',
         cache: 'no-store',
         headers: {}
       };
-      if (payload !== undefined) {
+      if (m !== 'GET' && m !== 'HEAD' && m !== 'DELETE') {
         opts.headers['Content-Type'] = 'application/json';
-        opts.body = JSON.stringify(payload);
+        opts.body = JSON.stringify(payload !== undefined ? payload : {});
       }
       return fetch(apiBase + pathSuffix, opts)
         .then(function (res) {
-          return res.json().catch(function () { return null; }).then(function (data) {
-            return res.ok ? data : null;
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok || (data && data.ok === false)) {
+              return {
+                ok: false,
+                status: res.status,
+                error: (data && data.error) || 'Server rejected request (' + res.status + ').'
+              };
+            }
+            return { ok: true, status: res.status, data: data };
           });
         })
         .catch(function () {
-          return null;
+          return { ok: false, status: 0, error: 'Network error communicating with FunFusion server.' };
         });
     }
 
     function syncFromServer() {
       if (!apiBase) return Promise.resolve(null);
       return apiRequest('', 'GET').then(function (res) {
-        if (res && res.ok && res.data && typeof store.hydrate === 'function') {
-          store.hydrate(res.data);
+        if (res && res.ok && res.data && res.data.data && typeof store.hydrate === 'function') {
+          store.hydrate(res.data.data);
           render(false);
         }
-        return res;
+        return res ? res.data : null;
       });
     }
 
@@ -218,19 +254,30 @@
       }
 
       var modalHtml = '';
+      var activeAuthor = getVerifiedAuthorName();
       if (ui.activeModal === 'read-blog' && ui.activeBlogId) {
         var activeBlog = store.getBlogById(ui.activeBlogId);
-        modalHtml = r.renderReadBlogModal(activeBlog, store.isBookmarked(ui.activeBlogId));
+        modalHtml = r.renderReadBlogModal(activeBlog, store.isBookmarked(ui.activeBlogId), activeAuthor, authorLocked);
       } else if (ui.activeModal === 'write-review') {
-        modalHtml = r.renderWriteReviewModal(reviewDraft);
+        modalHtml = r.renderWriteReviewModal(reviewDraft, authorLocked);
+      } else if (ui.activeModal === 'edit-review' && ui.editingReviewId) {
+        var editRev = typeof store.getReviewById === 'function' ? store.getReviewById(ui.editingReviewId) : null;
+        if (editRev) {
+          modalHtml = r.renderWriteReviewModal(Object.assign({}, editRev, { editId: editRev.id }), authorLocked);
+        }
       } else if (ui.activeModal === 'write-blog') {
-        modalHtml = r.renderWriteBlogModal();
+        modalHtml = r.renderWriteBlogModal({ author: activeAuthor }, authorLocked);
+      } else if (ui.activeModal === 'edit-blog' && ui.editingBlogId) {
+        var editBlog = store.getBlogById(ui.editingBlogId);
+        if (editBlog) {
+          modalHtml = r.renderWriteBlogModal(Object.assign({}, editBlog, { editId: editBlog.id }), authorLocked);
+        }
       }
 
       rootEl.innerHTML =
         '<div class="br-module">' +
           r.renderHeader(state, stats, config) +
-          '<main class="br-main">' + bodyHtml + '</main>' +
+          '<main class="br-main" id="main-content">' + bodyHtml + '</main>' +
           modalHtml +
         '</div>';
 
@@ -291,29 +338,45 @@
           });
           render(false);
           break;
-        case 'toggle-bookmark':
+        case 'dismiss-error':
+          store.setUi({ errorBanner: '' });
+          render(false);
+          break;
+        case 'toggle-bookmark': {
+          var prevSnapBm = clonePersisted(store.getState().persisted);
           store.toggleBookmark(id);
           render(true);
           if (apiBase) {
-            apiRequest('/blogs/' + encodeURIComponent(id) + '/bookmark', 'POST').then(function (res) {
-              if (res && res.ok && Array.isArray(res.bookmarkedBlogIds) && typeof store.hydrate === 'function') {
-                store.hydrate({ bookmarkedBlogIds: res.bookmarkedBlogIds });
+            apiRequest('/blogs/' + encodeURIComponent(id) + '/bookmark', 'POST', {}).then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapBm);
+                render(true);
+                notifyError(res && res.error);
+              } else if (res.data && Array.isArray(res.data.bookmarkedBlogIds)) {
+                store.hydrate({ bookmarkedBlogIds: res.data.bookmarkedBlogIds });
                 render(true);
               }
             });
           }
           break;
-        case 'toggle-helpful':
+        }
+        case 'toggle-helpful': {
+          var prevSnapH = clonePersisted(store.getState().persisted);
           store.toggleHelpful(id);
           render(true);
           if (apiBase) {
-            apiRequest('/reviews/' + encodeURIComponent(id) + '/helpful', 'POST').then(function (res) {
-              if (res && res.ok && Array.isArray(res.helpfulReviewIds)) {
+            apiRequest('/reviews/' + encodeURIComponent(id) + '/helpful', 'POST', {}).then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapH);
+                render(true);
+                notifyError(res && res.error);
+              } else {
                 syncFromServer();
               }
             });
           }
           break;
+        }
         case 'reveal-spoiler':
           store.revealSpoiler(id);
           render(false);
@@ -323,59 +386,117 @@
           store.setUi({ activeBlogId: id, activeModal: 'read-blog' });
           render(false);
           break;
-        case 'open-write-review':
+        case 'open-write-review': {
           lastModalTrigger = actionEl;
-          reviewDraft = config.defaultReviewerName ? { reviewerName: config.defaultReviewerName } : null;
-          store.setUi({ activeModal: 'write-review' });
+          var reviewerName = getVerifiedAuthorName();
+          reviewDraft = reviewerName ? { reviewerName: reviewerName } : null;
+          store.setUi({ activeModal: 'write-review', editingReviewId: null });
+          render(false);
+          break;
+        }
+        case 'open-edit-review':
+          lastModalTrigger = actionEl;
+          store.setUi({ activeModal: 'edit-review', editingReviewId: id });
           render(false);
           break;
         case 'open-write-blog':
           lastModalTrigger = actionEl;
-          store.setUi({ activeModal: 'write-blog' });
+          store.setUi({ activeModal: 'write-blog', editingBlogId: null });
+          render(false);
+          break;
+        case 'open-edit-blog':
+          lastModalTrigger = actionEl;
+          store.setUi({ activeModal: 'edit-blog', editingBlogId: id });
           render(false);
           break;
         case 'close-modal':
           reviewDraft = null;
-          store.setUi({ activeModal: null, activeBlogId: null });
+          store.setUi({ activeModal: null, activeBlogId: null, editingBlogId: null, editingReviewId: null });
           render(false);
           break;
         case 'close-modal-backdrop':
           if (event.target === actionEl) {
             reviewDraft = null;
-            store.setUi({ activeModal: null, activeBlogId: null });
+            store.setUi({ activeModal: null, activeBlogId: null, editingBlogId: null, editingReviewId: null });
             render(false);
           }
           break;
-        case 'delete-review':
+        case 'delete-review': {
+          var prevSnapDelRev = clonePersisted(store.getState().persisted);
           store.deleteReview(id);
           render(false);
           if (apiBase) {
-            apiRequest('/reviews/' + encodeURIComponent(id), 'DELETE').then(function () {
-              syncFromServer();
-            });
-          }
-          break;
-        case 'delete-blog':
-          store.deleteBlog(id);
-          render(false);
-          if (apiBase) {
-            apiRequest('/blogs/' + encodeURIComponent(id), 'DELETE').then(function () {
-              syncFromServer();
-            });
-          }
-          break;
-        case 'reset-demo':
-          store.resetAll();
-          render(false);
-          if (apiBase) {
-            apiRequest('/reset', 'POST', {}).then(function (res) {
-              if (res && res.ok && res.data && typeof store.hydrate === 'function') {
-                store.hydrate(res.data);
+            apiRequest('/reviews/' + encodeURIComponent(id), 'DELETE').then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapDelRev);
                 render(false);
+                notifyError(res && res.error);
+              } else {
+                notifySuccess('Review deleted.');
+                syncFromServer();
               }
             });
           }
           break;
+        }
+        case 'delete-blog': {
+          var prevSnapDelBlog = clonePersisted(store.getState().persisted);
+          store.deleteBlog(id);
+          render(false);
+          if (apiBase) {
+            apiRequest('/blogs/' + encodeURIComponent(id), 'DELETE').then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapDelBlog);
+                render(false);
+                notifyError(res && res.error);
+              } else {
+                notifySuccess('Blog article deleted.');
+                syncFromServer();
+              }
+            });
+          }
+          break;
+        }
+        case 'delete-comment': {
+          var commentBlogId = actionEl.getAttribute('data-blog-id') || store.getState().ui.activeBlogId;
+          var prevSnapDelC = clonePersisted(store.getState().persisted);
+          if (typeof store.deleteBlogComment === 'function') {
+            store.deleteBlogComment(commentBlogId, id);
+          }
+          render(false);
+          if (apiBase) {
+            apiRequest('/blogs/' + encodeURIComponent(commentBlogId) + '/comments/' + encodeURIComponent(id), 'DELETE').then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapDelC);
+                render(false);
+                notifyError(res && res.error);
+              } else {
+                notifySuccess('Comment deleted.');
+                syncFromServer();
+              }
+            });
+          }
+          break;
+        }
+        case 'reset-demo': {
+          var prevSnapReset = clonePersisted(store.getState().persisted);
+          store.resetAll();
+          render(false);
+          if (apiBase) {
+            apiRequest('/reset', 'POST', {}).then(function (res) {
+              if (!res || !res.ok) {
+                store.hydrate(prevSnapReset);
+                render(false);
+                notifyError(res && res.error);
+              } else if (res.data && res.data.data && typeof store.hydrate === 'function') {
+                store.hydrate(res.data.data);
+                render(false);
+                notifySuccess('Demo data restored.');
+              }
+            });
+          }
+          break;
+        }
         default:
           break;
       }
@@ -404,6 +525,7 @@
       var formData = new FormData(form);
 
       if (formType === 'submit-review') {
+        var editReviewId = form.getAttribute('data-edit-id');
         var reviewPayload = {
           mediaTitle: formData.get('mediaTitle'),
           mediaType: formData.get('mediaType'),
@@ -413,23 +535,36 @@
           body: formData.get('body'),
           pros: parseCsvList(formData.get('pros')),
           cons: parseCsvList(formData.get('cons')),
-          reviewerName: formData.get('reviewerName'),
+          reviewerName: getVerifiedAuthorName() || formData.get('reviewerName'),
           reviewerType: formData.get('reviewerType'),
           containsSpoiler: Boolean(formData.get('containsSpoiler'))
         };
-        var createdReview = store.addReview(reviewPayload);
-        if (!createdReview) return;
-        store.setUi({ activeModal: null, activeTab: 'reviews' });
+        var prevSnapRev = clonePersisted(store.getState().persisted);
+        var savedReview = editReviewId && typeof store.updateReview === 'function'
+          ? store.updateReview(editReviewId, reviewPayload)
+          : store.addReview(reviewPayload);
+        if (!savedReview) return;
+        store.setUi({ activeModal: null, activeTab: 'reviews', editingReviewId: null, errorBanner: '' });
         render(false);
         if (apiBase) {
-          apiRequest('/reviews', 'POST', reviewPayload).then(function () {
-            syncFromServer();
+          var revPath = editReviewId ? ('/reviews/' + encodeURIComponent(editReviewId)) : '/reviews';
+          var revMethod = editReviewId ? 'PATCH' : 'POST';
+          apiRequest(revPath, revMethod, reviewPayload).then(function (res) {
+            if (!res || !res.ok) {
+              store.hydrate(prevSnapRev);
+              render(false);
+              notifyError(res && res.error);
+            } else {
+              notifySuccess(editReviewId ? 'Review updated.' : 'Review published.');
+              syncFromServer();
+            }
           });
         }
         if (typeof config.onReviewSubmit === 'function') {
-          config.onReviewSubmit(createdReview);
+          config.onReviewSubmit(savedReview);
         }
       } else if (formType === 'submit-blog') {
+        var editBlogId = form.getAttribute('data-edit-id');
         var contentText = formData.get('content');
         var blogPayload = {
           title: formData.get('title'),
@@ -440,33 +575,52 @@
           excerpt: formData.get('excerpt'),
           content: contentText,
           tags: parseCsvList(formData.get('tags')),
-          author: formData.get('author'),
+          author: getVerifiedAuthorName() || formData.get('author'),
           readTime: estimateReadTime(contentText)
         };
-        var createdBlog = store.addBlog(blogPayload);
-        if (!createdBlog) return;
-        store.setUi({ activeModal: null, activeTab: 'blogs' });
+        var prevSnapBlog = clonePersisted(store.getState().persisted);
+        var savedBlog = editBlogId && typeof store.updateBlog === 'function'
+          ? store.updateBlog(editBlogId, blogPayload)
+          : store.addBlog(blogPayload);
+        if (!savedBlog) return;
+        store.setUi({ activeModal: null, activeTab: 'blogs', editingBlogId: null, errorBanner: '' });
         render(false);
         if (apiBase) {
-          apiRequest('/blogs', 'POST', blogPayload).then(function () {
-            syncFromServer();
+          var blogPath = editBlogId ? ('/blogs/' + encodeURIComponent(editBlogId)) : '/blogs';
+          var blogMethod = editBlogId ? 'PATCH' : 'POST';
+          apiRequest(blogPath, blogMethod, blogPayload).then(function (res) {
+            if (!res || !res.ok) {
+              store.hydrate(prevSnapBlog);
+              render(false);
+              notifyError(res && res.error);
+            } else {
+              notifySuccess(editBlogId ? 'Blog article updated.' : 'Blog article published.');
+              syncFromServer();
+            }
           });
         }
         if (typeof config.onBlogPublish === 'function') {
-          config.onBlogPublish(createdBlog);
+          config.onBlogPublish(savedBlog);
         }
       } else if (formType === 'add-comment') {
         var blogId = form.getAttribute('data-blog-id');
-        var commentAuthor = formData.get('author');
+        var commentAuthor = getVerifiedAuthorName() || formData.get('author');
         var commentText = formData.get('text');
+        var prevSnapComment = clonePersisted(store.getState().persisted);
         var createdComment = store.addBlogComment(blogId, commentAuthor, commentText);
         render(false);
         if (apiBase && createdComment) {
           apiRequest('/blogs/' + encodeURIComponent(blogId) + '/comments', 'POST', {
             author: commentAuthor,
             text: commentText
-          }).then(function () {
-            syncFromServer();
+          }).then(function (res) {
+            if (!res || !res.ok) {
+              store.hydrate(prevSnapComment);
+              render(false);
+              notifyError(res && res.error);
+            } else {
+              syncFromServer();
+            }
           });
         }
       }
@@ -476,7 +630,7 @@
       if (!store.getState().ui.activeModal) return;
       if (event.key === 'Escape') {
         reviewDraft = null;
-        store.setUi({ activeModal: null, activeBlogId: null });
+        store.setUi({ activeModal: null, activeBlogId: null, editingBlogId: null, editingReviewId: null });
         render(false);
         return;
       }
@@ -486,11 +640,18 @@
       }
     }
 
+    function handleSessionChange() {
+      render(false);
+    }
+
     rootEl.addEventListener('click', handleClick);
     rootEl.addEventListener('input', handleInput);
     rootEl.addEventListener('change', handleChange);
     rootEl.addEventListener('submit', handleSubmit);
     document.addEventListener('keydown', handleKeyDown);
+    if (typeof global.addEventListener === 'function') {
+      global.addEventListener('funfusion:session-change', handleSessionChange);
+    }
 
     render(false);
     if (apiBase) {
@@ -511,6 +672,9 @@
         rootEl.removeEventListener('change', handleChange);
         rootEl.removeEventListener('submit', handleSubmit);
         document.removeEventListener('keydown', handleKeyDown);
+        if (typeof global.removeEventListener === 'function') {
+          global.removeEventListener('funfusion:session-change', handleSessionChange);
+        }
         rootEl.innerHTML = '';
       }
     };

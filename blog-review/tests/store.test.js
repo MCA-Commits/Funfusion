@@ -74,6 +74,31 @@ assert(store.isBookmarked(createdBlog.id) === true, 'Blog should be bookmarked')
 
 const comment = store.addBlogComment(createdBlog.id, 'Reader', 'Great breakdown!');
 assert(comment && comment.text === 'Great breakdown!', 'Comment should be added');
+assert(comment.isUserCreated === true, 'Newly created comment should mark ownership');
+
+const updatedBlog = store.updateBlog(createdBlog.id, {
+  title: 'Updated Noir Essay',
+  category: 'Movies',
+  subCategory: 'Deep Dive',
+  excerpt: 'Updated summary.',
+  content: 'Edited para 1.\n\nEdited para 2.\n\nEdited para 3.',
+  releaseYear: 2023
+});
+assert(updatedBlog && updatedBlog.title === 'Updated Noir Essay' && updatedBlog.content.length === 3, 'Should update own blog cleanly');
+
+const updatedRev = store.updateReview(createdReview.id, {
+  mediaTitle: 'The Batman',
+  mediaType: 'Movies',
+  releaseYear: 2022,
+  rating: 4,
+  headline: 'Edited noir verdict',
+  body: 'Updated detailed review text.',
+  containsSpoiler: false
+});
+assert(updatedRev && updatedRev.rating === 4 && updatedRev.headline === 'Edited noir verdict', 'Should update own review cleanly');
+
+const deletedCommentOk = store.deleteBlogComment(createdBlog.id, comment.id);
+assert(deletedCommentOk === true && store.getBlogById(createdBlog.id).comments.length === 0, 'Should delete own blog comment');
 
 store.deleteBlog(createdBlog.id);
 assert(store.getBlogById(createdBlog.id) === null, 'Deleted blog should be removed');

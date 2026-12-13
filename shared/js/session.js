@@ -157,7 +157,6 @@
     if (!rawNext) return fallback;
     var trimmed = String(rawNext).trim();
     if (!trimmed) return fallback;
-    // Allow only safe relative or same-origin root-relative paths, never protocol-relative or external URLs.
     if (
       /^https?:/i.test(trimmed) ||
       /^javascript:/i.test(trimmed) ||
@@ -206,8 +205,7 @@
         });
       })
       .catch(function () {
-        // If server is unreachable momentarily, fall back to local expiration check.
-        return { authenticated: isAuthenticated(), session: getSession() };
+        return { authenticated: isAuthenticated(), offline: true, session: getSession() };
       });
   }
 
@@ -256,7 +254,7 @@
       global.location.replace(dest);
     }
 
-    if (!isAuthenticated()) {
+    if (!isAuthenticated() && !isHttpOrigin()) {
       redirectToLogin();
       return;
     }
@@ -267,20 +265,22 @@
         return;
       }
       revealDocument();
+      if (result.offline && global.FunFusionUI && typeof global.FunFusionUI.showToast === 'function') {
+        global.FunFusionUI.showToast({
+          message: 'Server temporarily unreachable — viewing cached data.',
+          variant: 'warn'
+        });
+      }
     });
 
     if (typeof global.addEventListener === 'function') {
       global.addEventListener('pageshow', function (event) {
         if (event && event.persisted) {
-          if (!isAuthenticated()) {
-            redirectToLogin();
-          } else {
-            verifyServerSession().then(function (result) {
-              if (!result || !result.authenticated) {
-                redirectToLogin(result && result.expired ? 'expired' : undefined);
-              }
-            });
-          }
+          verifyServerSession().then(function (result) {
+            if (!result || !result.authenticated) {
+              redirectToLogin(result && result.expired ? 'expired' : undefined);
+            }
+          });
         }
       });
 
@@ -305,19 +305,8 @@
     }
     var targetUrl = sanitizeNextUrl(nextParam, defaultHomeUrl);
 
-    if (isAuthenticated()) {
-      verifyServerSession().then(function (result) {
-        if (result && result.authenticated && global.location) {
-          global.location.replace(targetUrl);
-        } else {
-          revealDocument();
-        }
-      });
-      return;
-    }
-
     verifyServerSession().then(function (result) {
-      if (result && result.authenticated && global.location) {
+      if (result && result.authenticated && !result.offline && global.location) {
         global.location.replace(targetUrl);
       } else {
         revealDocument();

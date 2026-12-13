@@ -10,14 +10,14 @@ It works out of the box—either by opening `index.html` directly in a browser o
 
 - **Editorial Blogs & Deep Dives**
   - Featured + responsive article grid for Movies & TV Shows
-  - Full-article reader modal with spotlight metadata and interactive reader comments
-  - Publish new blog articles directly from the UI
+  - Full-article reader modal with spotlight metadata, interactive reader comments, and own-comment deletion
+  - Publish, **Edit**, and **Delete** your own blog articles directly from the UI
   - Save / Bookmark articles (`Saved` tab)
 - **Critic & Audience Reviews**
   - Overall rating summary bar with 5★–1★ distribution filter
   - Filter by category (`Movies` / `TV Shows`), reviewer role (`Critic` / `Audience`), and star rating
   - **Spoiler Protection** toggle (blurs spoiler reviews until clicked)
-  - Pros & Cons chips, Helpful (`▲`) upvote counter, and Write Review modal
+  - Pros & Cons chips, Helpful (`▲`) upvote counter, and Write / **Edit** / **Delete** Review modals
 - **Search, Sort & Persistence**
   - Live search across titles, shows/movies, authors, tags, and review content
   - Sort by Latest, Highest Rated, Most Helpful, or Most Discussed

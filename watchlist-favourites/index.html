@@ -5,13 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FunFusion — Watchlist &amp; Favourites</title>
     <link rel="icon" type="image/svg+xml" href="../shared/assets/funfusion-icon.svg" />
-    <style>html.ff-auth-pending { visibility: hidden; }</style>
+    <link rel="stylesheet" href="../shared/css/auth-guard.css" />
     <script src="../shared/js/session.js"></script>
-    <script>
-      if (window.FunFusionSession) {
-        window.FunFusionSession.guardProtectedPage({ loginUrl: '../login/index.html' });
-      }
-    </script>
+    <script src="../shared/js/boot-protected.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -24,7 +20,9 @@
   <body class="wl-vault-body">
     <div id="ff-navbar-root"></div>
 
-    <main class="wl-page" id="watchlistRoot"></main>
+    <main class="wl-page" id="main-content">
+      <div id="watchlistRoot"></div>
+    </main>
 
     <div id="ff-footer-root"></div>
 

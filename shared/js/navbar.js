@@ -70,12 +70,13 @@
       var authHtml = session
         ? '<div class="ff-user-chip" title="Signed in via ' + escapeHtml(session.provider) + '">' +
             '<span class="ff-user-avatar" aria-hidden="true">' + escapeHtml(displayName.charAt(0).toUpperCase()) + '</span>' +
-            '<span>' + escapeHtml(displayName) + '</span>' +
+            '<span class="ff-user-name">' + escapeHtml(displayName) + '</span>' +
           '</div>' +
           '<button type="button" class="ff-nav-btn ff-nav-btn--ghost ff-nav-btn--signout" data-ff-action="signout">Sign Out</button>'
         : '<a href="' + escapeHtml(loginUrl) + '" class="ff-nav-btn ff-nav-btn--primary">Sign In</a>';
 
       navRoot.innerHTML =
+        '<a href="#main-content" class="ff-skip-link">Skip to main content</a>' +
         '<header class="ff-navbar"><div class="ff-nav-inner">' +
           '<a href="' + escapeHtml(homeUrl) + '" class="ff-brand" aria-label="FunFusion Home">' +
             '<span class="ff-brand-mark" aria-hidden="true">' + buildBrandSvg('ff-nav', true) + '</span>' +
@@ -99,10 +100,12 @@
     function renderFooter() {
       if (!footerRoot) return;
       footerRoot.innerHTML =
-        '<footer class="ff-footer"><div class="ff-footer-inner"><div class="ff-footer-brand">' +
-          '<span class="ff-footer-title"><span class="ff-footer-mark" aria-hidden="true">' + buildBrandSvg('ff-foot', false) + '</span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
-          '<span class="ff-footer-copy">Curated Movies, TV Series, Editorial Essays &amp; Personal Watchlists.</span>' +
-        '</div></div></footer>';
+        '<footer class="ff-footer"><div class="ff-footer-inner">' +
+          '<div class="ff-footer-brand">' +
+            '<span class="ff-footer-title"><span class="ff-footer-mark" aria-hidden="true">' + buildBrandSvg('ff-foot', false) + '</span>Fun<span class="ff-brand-accent">Fusion</span></span>' +
+            '<span class="ff-footer-copy">Curated Movies, TV Series, Editorial Essays &amp; Personal Watchlists.</span>' +
+          '</div>' +
+        '</div></footer>';
     }
 
     function closeMenu() {

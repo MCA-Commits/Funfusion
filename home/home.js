@@ -21,6 +21,13 @@
     .map(function (id) { return catalogApi.getById(id); })
     .filter(Boolean);
 
+  function refreshCatalogReferences() {
+    allItems = catalogApi.getAll();
+    spotlightItems = spotlightIds
+      .map(function (id) { return catalogApi.getById(id); })
+      .filter(Boolean);
+  }
+
   var prefersReducedMotion =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -165,9 +172,9 @@
         '</div>' +
         catalogApi.renderPosterVisual(item) +
         '<button type="button" class="ff-poster-play-trigger" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '" aria-label="Play video preview for ' + escapeHtml(item.title) + '"></button>' +
-        '<a href="../login/assets/poster-collage.jpg" target="_blank" rel="noopener" class="hf-spotlight-collage" title="FunFusion Originals Poster Collage">' +
+        '<button type="button" class="hf-spotlight-collage" data-hf-action="open-detail" data-id="' + escapeHtml(item.id) + '" title="Inspect details &amp; official trailers for ' + escapeHtml(item.title) + '" aria-label="View details and official trailers for ' + escapeHtml(item.title) + '">' +
           '<img src="../login/assets/poster-collage.jpg" alt="FunFusion Originals movie poster collage" />' +
-        '</a>' +
+        '</button>' +
       '</div>' +
       '<div class="hf-spotlight-body">' +
         '<div class="hf-spotlight-meta">' + escapeHtml(item.duration) + ' · Directed by ' + escapeHtml(item.director) + '</div>' +
@@ -220,7 +227,7 @@
         '<p>Manage your personal queue (' + counts.totalUnique + ' saved) across Watchlist, Favourites, and Watched lists.</p>' +
         '<span class="hf-module-cta">View saved library →</span>' +
       '</a>' +
-      '<button type="button" class="hf-module-card hf-module-card--violet" data-hf-action="signout" style="text-align:left; cursor:pointer; font-family:inherit; color:inherit;">' +
+      '<button type="button" class="hf-module-card hf-module-card--violet hf-module-card--btn" data-hf-action="signout">' +
         '<span class="hf-module-icon ff-icon hf-module-icon--account" aria-hidden="true"></span>' +
         '<h3>Member Session</h3>' +
         '<p>' + (session ? 'Signed in as ' + escapeHtml(sessionApi.getDisplayName(session)) + ' via ' + escapeHtml(session.provider) + '.' : 'Authenticated FunFusion member session active.') + '</p>' +
@@ -453,6 +460,50 @@
       ? '../blog-review/index.html?blog=' + encodeURIComponent(item.blogId)
       : '../blog-review/index.html';
 
+    var verifiedVideos = typeof catalogApi.getVerifiedVideos === 'function' ? catalogApi.getVerifiedVideos(item) : [];
+    var relatedEntries = typeof catalogApi.getRelatedCatalogVideos === 'function' ? catalogApi.getRelatedCatalogVideos(item, 3) : [];
+    var ytCardsHtml = verifiedVideos
+      .map(function (v) {
+        var thumb = 'https://i.ytimg.com/vi/' + encodeURIComponent(v.youtubeId) + '/mqdefault.jpg';
+        return (
+          '<button type="button" class="hf-modal-vid-card" data-hf-action="play-video-id" data-id="' + escapeHtml(item.id) + '" data-yt-id="' + escapeHtml(v.youtubeId) + '">' +
+            '<span class="hf-modal-vid-thumb">' +
+              '<img class="ff-poster-img" src="' + escapeHtml(thumb) + '" alt="' + escapeHtml(v.title) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+              '<span class="hf-modal-vid-badge">' + escapeHtml(v.category) + '</span>' +
+            '</span>' +
+            '<span class="hf-modal-vid-info">' +
+              '<strong>' + escapeHtml(v.title) + '</strong>' +
+              '<small>' + escapeHtml(v.channel) + '</small>' +
+            '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+    var relCardsHtml = relatedEntries
+      .map(function (entry) {
+        var rel = entry.item;
+        var hasVid = Boolean(entry.primaryVideo && entry.primaryVideo.youtubeId);
+        return (
+          '<button type="button" class="hf-modal-vid-card" data-hf-action="' + (hasVid ? 'play-video-id' : 'open-detail') + '" data-id="' + escapeHtml(rel.id) + '"' + (hasVid ? ' data-yt-id="' + escapeHtml(entry.primaryVideo.youtubeId) + '"' : '') + '>' +
+            '<span class="hf-modal-vid-thumb">' +
+              catalogApi.renderPosterVisual(rel) +
+              '<span class="hf-modal-vid-badge">' + escapeHtml(hasVid ? entry.primaryVideo.category : 'Related Pick') + '</span>' +
+            '</span>' +
+            '<span class="hf-modal-vid-info">' +
+              '<strong>' + escapeHtml(rel.title) + ' (' + escapeHtml(rel.year) + ')</strong>' +
+              '<small>' + escapeHtml(rel.genre + ' · ' + rel.language) + '</small>' +
+            '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+    var searchTrailerHref = typeof catalogApi.buildYoutubeSearchUrl === 'function'
+      ? catalogApi.buildYoutubeSearchUrl(item, 'official trailer')
+      : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(item.title + ' official trailer');
+    var searchSongHref = typeof catalogApi.buildYoutubeSearchUrl === 'function'
+      ? catalogApi.buildYoutubeSearchUrl(item, 'soundtrack songs interview behind the scenes')
+      : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(item.title + ' behind the scenes');
+
     var tagsHtml = (item.tags || [])
       .map(function (t) {
         return '<span class="hf-tag">' + escapeHtml(t) + '</span>';
@@ -482,6 +533,16 @@
               '<span><strong>Cast:</strong> ' + escapeHtml((item.cast || []).join(', ')) + '</span>' +
             '</div>' +
             '<div class="hf-tag-list">' + tagsHtml + '</div>' +
+            '<section class="hf-modal-videos" aria-label="Official Trailers and Related Videos">' +
+              '<div class="hf-modal-videos-head">' +
+                '<h3>Official Trailers &amp; Related Videos</h3>' +
+                '<div class="hf-modal-videos-links">' +
+                  '<a href="' + escapeHtml(searchTrailerHref) + '" target="_blank" rel="noopener noreferrer">Official Trailers ↗</a>' +
+                  '<a href="' + escapeHtml(searchSongHref) + '" target="_blank" rel="noopener noreferrer">Songs &amp; BTS ↗</a>' +
+                '</div>' +
+              '</div>' +
+              '<div class="hf-modal-videos-grid">' + ytCardsHtml + relCardsHtml + '</div>' +
+            '</section>' +
             '<div class="hf-card-actions">' +
               '<button type="button" class="hf-btn hf-btn--primary hf-btn--sm hf-btn--inspect" data-hf-action="play-video" data-id="' + escapeHtml(item.id) + '">Play Video</button>' +
               '<button type="button" class="hf-btn hf-btn--secondary hf-btn--sm hf-btn--watchlist' + (inWatchlist ? ' is-active' : '') + '" data-hf-action="toggle-watchlist" data-id="' + escapeHtml(item.id) + '">' +
@@ -590,6 +651,18 @@
             renderDetailModal();
           }
           playerApi.open(playItem);
+        }
+        break;
+      }
+      case 'play-video-id': {
+        var ytItem = catalogApi.getById(id);
+        var ytId = el.getAttribute('data-yt-id');
+        if (ytItem && playerApi && typeof playerApi.open === 'function') {
+          if (state.activeDetailId) {
+            state.activeDetailId = null;
+            renderDetailModal();
+          }
+          playerApi.open(ytItem, ytId);
         }
         break;
       }
@@ -754,7 +827,15 @@
     nodes.forEach(function (n) { observer.observe(n); });
   }
 
+  window.addEventListener('funfusion:catalog-change', function () {
+    refreshCatalogReferences();
+    renderAll(true);
+  });
+
   renderAll(false);
+  if (typeof catalogApi.syncFromServer === 'function') {
+    catalogApi.syncFromServer();
+  }
   syncBlogsAndReviewsFromServer();
   setupSpotlightGestures();
   resetSpotlightAutoplay();
