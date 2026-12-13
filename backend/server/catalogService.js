@@ -2,7 +2,7 @@
 
 const https = require('https');
 const { createDatabase } = require('./db.js');
-const catalogSeed = require('../../frontend/shared/js/catalog.js');
+const catalogSeed = require('./seeds/catalogSeed.js');
 
 function parseJson(raw, fallback) {
   try {

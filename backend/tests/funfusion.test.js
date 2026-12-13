@@ -24,116 +24,90 @@ global.CustomEvent = function CustomEvent(name, detail) {
   return { name, detail };
 };
 
-const sessionApi = require('../../frontend/shared/js/session.js');
-const catalogApi = require('../../frontend/shared/js/catalog.js');
-const watchlistApi = require('../../frontend/shared/js/watchlist.js');
-const uiApi = require('../../frontend/shared/js/toast.js');
+const catalogSeed = require('../server/seeds/catalogSeed.js');
+const blogsSeed = require('../server/seeds/blogsReviewsSeed.js');
 const { createDatabase } = require('../server/db.js');
 const { createAppServer } = require('../server.js');
-const blogReviewServer = require('../../frontend/blog-review/server.js');
 
-// 1. Client Session tests (including expiration & safe next URLs)
-assert(sessionApi.getSession() === null, 'Session should start null');
-const savedSession = sessionApi.setSession({
-  email: 'alex@funfusion.tv',
-  provider: 'Email',
-  mode: 'signup',
-  rememberMe: true
-});
-assert(savedSession && savedSession.name === 'alex', 'Should derive name from email');
-assert(sessionApi.isAuthenticated() === true, 'Should report authenticated');
-assert(sessionApi.getSession().mode === 'signup', 'Should preserve signup mode');
-assert(sessionApi.getSession().rememberMe === true, 'Should preserve rememberMe flag');
+const frontendDir = path.resolve(__dirname, '..', '..', 'frontend');
+const distDir = path.join(frontendDir, 'dist');
 
-sessionApi.setSession({
-  email: 'expired@funfusion.tv',
-  expiresAt: Date.now() - 1000
-});
-assert(sessionApi.getSession() === null, 'Expired client session must return null');
-assert(sessionApi.isAuthenticated() === false, 'Expired client session must not report authenticated');
-
-assert(sessionApi.sanitizeNextUrl('/home/index.html') === '/home/index.html', 'Internal path allowed');
-assert(sessionApi.sanitizeNextUrl('https://evil.example/phish', '../home/index.html') === '../home/index.html', 'External redirect blocked');
-assert(sessionApi.sanitizeNextUrl('//evil.example', '../home/index.html') === '../home/index.html', 'Protocol-relative redirect blocked');
-
-sessionApi.clearSession();
-assert(sessionApi.isAuthenticated() === false, 'Session should clear cleanly');
-
-global.window.localStorage.setItem(sessionApi.STORAGE_KEY, '{broken-json');
-assert(sessionApi.getSession() === null, 'Corrupted session JSON should safely return null');
-
-// 2. Catalog tests (including verified videos & XSS escaping)
-const allCatalog = catalogApi.getAll();
+// 1. Seed Catalog & Editorial Data verification
+const allCatalog = catalogSeed.getAll();
 assert(allCatalog.length >= 28, 'Catalog should contain all curated titles');
-const duneItem = catalogApi.getById('dune-part-two');
+const duneItem = catalogSeed.getById('dune-part-two');
 assert(duneItem !== null && duneItem.trailerYoutubeId === 'Way9Dexny3w', 'Should resolve known catalog ID & trailer');
-assert(catalogApi.getVerifiedVideos(duneItem).length >= 3, 'Dune should have trailer, teaser, and BTS videos');
-assert(catalogApi.getRelatedCatalogVideos(duneItem, 4).length >= 2, 'Should suggest related catalog videos');
-assert(catalogApi.getGenres().includes('Sci-Fi'), 'Should extract genres');
-const posterHtml = catalogApi.renderPosterVisual({
-  title: '<script>xss</script>',
-  year: 2026,
-  genre: 'Sci-Fi',
-  posterUrl: 'javascript:alert(1)',
-  palette: { from: '#000', via: '#111', accent: '#f20c18' },
-  motif: 'saturn'
+assert(catalogSeed.getVerifiedVideos(duneItem).length >= 3, 'Dune should have trailer, teaser, and BTS videos');
+assert(Array.isArray(blogsSeed.blogs) && blogsSeed.blogs.length >= 4, 'Blogs seed should contain curated blogs');
+assert(Array.isArray(blogsSeed.reviews) && blogsSeed.reviews.length >= 5, 'Reviews seed should contain curated reviews');
+
+// 2. React Module-wise JSX Structure & Legacy HTML Removal verification
+const requiredJsxFiles = [
+  'src/App.jsx',
+  'src/main.jsx',
+  'src/components/Navbar.jsx',
+  'src/components/Footer.jsx',
+  'src/components/ProtectedRoute.jsx',
+  'src/components/PosterVisual.jsx',
+  'src/components/ToastRegion.jsx',
+  'src/modules/auth/Login.jsx',
+  'src/modules/auth/Signup.jsx',
+  'src/modules/home/Home.jsx',
+  'src/modules/movies/Movies.jsx',
+  'src/modules/movies/MovieDetails.jsx',
+  'src/modules/watchlist/Watchlist.jsx',
+  'src/modules/favourites/Favourites.jsx',
+  'src/modules/player/Player.jsx',
+  'src/modules/blog/Blog.jsx',
+  'src/modules/reviews/Reviews.jsx',
+  'src/modules/profile/Profile.jsx'
+];
+
+requiredJsxFiles.forEach((relPath) => {
+  const fullPath = path.join(frontendDir, relPath);
+  assert(fs.existsSync(fullPath), `Missing required React JSX file: ${relPath}`);
 });
-assert(!posterHtml.includes('<script>') && !posterHtml.includes('javascript:'), 'Poster renderer must escape HTML and sanitize URLs');
 
-// 3. Watchlist unit & isolation tests
-assert(watchlistApi.toggleWatchlist('dune-part-two') === true, 'Should add to watchlist');
-assert(watchlistApi.toggleFavourite('dune-part-two') === true, 'Should add to favourites');
-assert(watchlistApi.toggleWatched('shadow-protocol') === true, 'Should mark watched');
-assert(watchlistApi.getCounts().watchlist === 1, 'Watchlist count should be 1');
-assert(watchlistApi.getCounts().totalUnique === 2, 'Unique saved count should be 2');
-watchlistApi.removeFromAll('dune-part-two');
-assert(watchlistApi.isInWatchlist('dune-part-two') === false, 'Should remove from watchlist');
-assert(watchlistApi.isFavourite('dune-part-two') === false, 'Should remove from favourites');
-watchlistApi.clearAll();
-assert(watchlistApi.getCounts().totalUnique === 0, 'clearAll should empty saved state');
-
-global.window.localStorage.setItem(watchlistApi.STORAGE_KEY, JSON.stringify({ watchlistIds: 'bad', favouriteIds: null }));
-assert(Array.isArray(watchlistApi.getState().watchlistIds), 'Corrupted watchlist should normalize arrays');
-
-sessionApi.setSession({ id: 'usr_alpha', email: 'alpha@funfusion.tv' });
-watchlistApi.toggleWatchlist('dune-part-two');
-assert(watchlistApi.isInWatchlist('dune-part-two') === true, 'User Alpha should have dune-part-two in scoped watchlist');
-assert(watchlistApi.getActiveStorageKey().endsWith('_usr_alpha'), 'Watchlist key should be scoped to usr_alpha');
-
-sessionApi.setSession({ id: 'usr_beta', email: 'beta@funfusion.tv' });
-assert(watchlistApi.isInWatchlist('dune-part-two') === false, 'User Beta must NOT see User Alpha localStorage watchlist');
-watchlistApi.toggleFavourite('andor-s2');
-
-sessionApi.setSession({ id: 'usr_alpha', email: 'alpha@funfusion.tv' });
-assert(watchlistApi.isInWatchlist('dune-part-two') === true, 'User Alpha watchlist must remain intact');
-assert(watchlistApi.isFavourite('andor-s2') === false, 'User Alpha must NOT see User Beta favourites');
-watchlistApi.replaceState({ watchlistIds: ['sinners'], favouriteIds: ['black-ledger'], watchedIds: [] });
-assert(watchlistApi.isInWatchlist('sinners') === true && watchlistApi.isFavourite('black-ledger') === true, 'replaceState should restore snapshot');
-assert(typeof uiApi.showToast === 'function' && typeof uiApi.trapFocus === 'function', 'FunFusionUI helpers should be exported');
-sessionApi.clearSession();
-watchlistApi.clearAll();
-
-// 4. Verify every HTML local asset/script/stylesheet reference resolves on disk
-const htmlEntries = [
-  'index.html',
-  'home/index.html',
+const legacyHtmlFiles = [
   'login/index.html',
+  'home/index.html',
   'watchlist-favourites/index.html',
   'blog-review/index.html'
 ];
+legacyHtmlFiles.forEach((relPath) => {
+  assert(!fs.existsSync(path.join(frontendDir, relPath)), `Legacy standalone HTML page must be removed: ${relPath}`);
+});
 
-const frontendDir = path.resolve(__dirname, '..', '..', 'frontend');
-htmlEntries.forEach((relHtml) => {
-  const fullHtml = path.join(frontendDir, relHtml);
-  const content = fs.readFileSync(fullHtml, 'utf8');
-  const htmlDir = path.dirname(fullHtml);
-  const matches = [...content.matchAll(/(?:href|src)=["']([^"'#?]+)["']/g)];
-  matches.forEach((m) => {
-    const target = m[1];
-    if (/^(https?:|mailto:|data:|javascript:)/i.test(target)) return;
-    const resolved = path.resolve(htmlDir, target);
-    assert(fs.existsSync(resolved), `Missing local asset referenced in ${relHtml}: ${target}`);
-  });
+const appJsxContent = fs.readFileSync(path.join(frontendDir, 'src/App.jsx'), 'utf8');
+[
+  './modules/auth/Login',
+  './modules/auth/Signup',
+  './modules/home/Home',
+  './modules/movies/Movies',
+  './modules/movies/MovieDetails',
+  './modules/watchlist/Watchlist',
+  './modules/favourites/Favourites',
+  './modules/player/Player',
+  './modules/blog/Blog',
+  './modules/reviews/Reviews',
+  './modules/profile/Profile',
+  './components/Navbar',
+  './components/Footer',
+  './components/ProtectedRoute'
+].forEach((imp) => {
+  assert(appJsxContent.includes(imp), `App.jsx must import separated module: ${imp}`);
+});
+
+// 3. Built Vite SPA Dist verification
+const distIndexPath = path.join(distDir, 'index.html');
+assert(fs.existsSync(distIndexPath), 'Built React production frontend/dist/index.html must exist (run npm run build:frontend)');
+const distIndexContent = fs.readFileSync(distIndexPath, 'utf8');
+const builtAssetRefs = [...distIndexContent.matchAll(/(?:href|src)=["']([^"'#?]+)["']/g)].map((m) => m[1]);
+assert(builtAssetRefs.some((ref) => ref.includes('/assets/') && ref.endsWith('.js')), 'dist/index.html must reference built JS bundle');
+builtAssetRefs.forEach((target) => {
+  if (/^(https?:|mailto:|data:|javascript:)/i.test(target)) return;
+  const rel = target.replace(/^\/+/, '');
+  assert(fs.existsSync(path.join(distDir, rel)), `Missing built asset in dist/: ${target}`);
 });
 
 // 5. Server HTTP dispatch harness
@@ -288,24 +262,39 @@ async function runServerAndAuthTests() {
   });
 
   try {
-    // A. Unauthenticated routing & security headers
+    // A. Unauthenticated routing, health check & security headers
+    const healthRes = await dispatchRequest(testServer, '/api/health');
+    assert(healthRes.status === 200 && JSON.parse(healthRes.body).status === 'healthy', 'Health endpoint should return 200 healthy');
+
     const rootEntry = await dispatchRequest(testServer, '/');
-    assert(rootEntry.status === 302 && rootEntry.headers.location === '/login/index.html', 'Root / must route to Login first');
+    assert(rootEntry.status === 302 && rootEntry.headers.location === '/login', 'Root / must route to Login first');
 
     const protectedRoutes = [
-      '/home/index.html',
-      '/home/',
-      '/watchlist-favourites/index.html',
-      '/blog-review/index.html',
-      '/blog-review/index.html?q=Dune'
+      '/home',
+      '/movies',
+      '/movies/dune-part-two',
+      '/watchlist',
+      '/favourites',
+      '/player/dune-part-two',
+      '/blog',
+      '/blog?q=Dune',
+      '/reviews',
+      '/profile'
     ];
     for (const r of protectedRoutes) {
       const res = await dispatchRequest(testServer, r);
-      assert(res.status === 302 && res.headers.location.startsWith('/login/index.html?next='), `Expected 302 to login for ${r}`);
+      assert(res.status === 302 && res.headers.location.startsWith('/login?next='), `Expected 302 to /login?next= for ${r}, got ${res.status}`);
     }
 
-    const loginPage = await dispatchRequest(testServer, '/login/index.html');
-    assert(loginPage.status === 200, 'Login page must be accessible');
+    const legacyRoutes = ['/watchlist-favourites/index.html', '/blog-review/index.html', '/home/index.html'];
+    for (const r of legacyRoutes) {
+      const res = await dispatchRequest(testServer, r);
+      assert(res.status === 302 && res.headers.location.startsWith('/login?next='), `Expected legacy route ${r} to redirect to /login`);
+    }
+
+    const loginPage = await dispatchRequest(testServer, '/login');
+    assert(loginPage.status === 200 && loginPage.body.includes('id="root"'), 'Login React SPA route must be accessible');
+    assert((await dispatchRequest(testServer, '/signup')).status === 200, 'Signup React SPA route must be accessible');
     assert(loginPage.headers['x-content-type-options'] === 'nosniff', 'Should emit X-Content-Type-Options');
     assert(loginPage.headers['x-frame-options'] === 'SAMEORIGIN', 'Should emit X-Frame-Options');
     assert(
@@ -392,8 +381,15 @@ async function runServerAndAuthTests() {
 
     for (const r of protectedRoutes) {
       const res = await dispatchRequest(testServer, r, { cookie: authCookie });
-      assert(res.status === 200, `Expected 200 for authenticated ${r}`);
+      assert(res.status === 200 && res.body.includes('id="root"'), `Expected 200 React SPA for authenticated ${r}`);
     }
+
+    const rootAuthed = await dispatchRequest(testServer, '/', { cookie: authCookie });
+    assert(rootAuthed.status === 302 && rootAuthed.headers.location === '/home', 'Authenticated / should redirect to /home');
+    const loginAuthed = await dispatchRequest(testServer, '/login', { cookie: authCookie });
+    assert(loginAuthed.status === 302 && loginAuthed.headers.location === '/home', 'Authenticated /login should redirect to /home');
+    const signupAuthed = await dispatchRequest(testServer, '/signup', { cookie: authCookie });
+    assert(signupAuthed.status === 302 && signupAuthed.headers.location === '/home', 'Authenticated /signup should redirect to /home');
 
     // F. Logout & Short session expiration
     const logoutRes = await dispatchRequest(testServer, '/api/auth/logout', { method: 'POST', cookie: authCookie, body: {} });
@@ -584,19 +580,17 @@ async function runServerAndAuthTests() {
       assert(r.status === 403, `Sensitive/internal path ${p} MUST return 403 Forbidden, got ${r.status}`);
     }
 
-    const headLogin = await dispatchRequest(testServer, '/login/index.html', 'HEAD');
-    assert(headLogin.status === 200 && headLogin.body === '', 'HEAD /login/index.html must return 200 with empty body');
+    const headLogin = await dispatchRequest(testServer, '/login', 'HEAD');
+    assert(headLogin.status === 200 && headLogin.body === '', 'HEAD /login must return 200 with empty body');
 
     assert((await dispatchRequest(testServer, '/%E0%A4%A')).status === 400, 'Malformed URI should return 400');
     assert((await dispatchRequest(testServer, '/', 'POST')).status === 405, 'POST / should return 405');
-    assert((await dispatchRequest(testServer, '/login/secret-file.txt')).status === 403, 'Non-allowlisted file inside login/ should return 403');
-    assert((await dispatchRequest(testServer, '/shared/js/nonexistent-script.js')).status === 404, 'Missing file inside allowlisted dir should return 404');
+    assert((await dispatchRequest(testServer, '/secret-file.txt')).status === 403, 'Non-allowlisted root file should return 403');
+    assert((await dispatchRequest(testServer, '/assets/nonexistent-script.js')).status === 404, 'Missing file inside allowlisted assets/ should return 404');
 
-    // Standalone blog-review server security & static serve check
-    const standalone = await dispatchRequest(blogReviewServer, '/');
-    assert(standalone.status === 200 && standalone.body.includes('src/boot.js'), 'Standalone blog-review server / should return 200');
-    assert((await dispatchRequest(blogReviewServer, '/server.js')).status === 403, 'Standalone server must block its own server.js');
-    assert((await dispatchRequest(blogReviewServer, '/package.json')).status === 403, 'Standalone server must block package.json');
+    const jsBundleRef = builtAssetRefs.find((ref) => ref.includes('/assets/') && ref.endsWith('.js'));
+    const assetRes = await dispatchRequest(testServer, jsBundleRef);
+    assert(assetRes.status === 200 && assetRes.headers['content-type'].includes('javascript'), 'Built React JS asset must serve with 200');
   } finally {
     testServer.dbWrapper.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

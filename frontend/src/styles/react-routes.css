@@ -1,0 +1,127 @@
+/* Additional route-level layout rules for React JSX pages */
+
+.ff-route-loading {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--ff-text-muted);
+  font-weight: 600;
+  font-size: 0.96rem;
+}
+
+.ff-nav-link--reviews {
+  --icon-start: var(--icon-pen);
+}
+
+.ff-nav-link--favourites {
+  --icon-start: var(--icon-heart);
+}
+
+.ff-nav-link.ff-nav-link--favourites.is-active {
+  --icon-start: var(--icon-heart-filled);
+}
+
+.ff-user-chip {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ff-user-chip:hover {
+  border-color: var(--ff-border-strong);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hf-detail-card {
+  width: 100%;
+  background: linear-gradient(170deg var(--ff-in-oklab), var(--ff-surface-elevated) 0%, var(--ff-surface) 100%);
+  border: 1px solid var(--ff-border);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--ff-highlight-top), 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.hf-detail-hero {
+  position: relative;
+  height: clamp(220px, 34vw, 320px);
+  overflow: hidden;
+}
+
+.ff-player-page-shell {
+  max-width: 1040px;
+  margin: 0 auto;
+  border: 1px solid var(--ff-border-strong);
+  border-radius: 20px;
+  background: linear-gradient(165deg var(--ff-in-oklab), #161d2e 0%, #090c12 100%);
+  box-shadow: var(--ff-highlight-top), 0 24px 70px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+.ff-profile-card {
+  background: linear-gradient(165deg var(--ff-in-oklab), var(--ff-surface-elevated) 0%, var(--ff-surface) 100%);
+  border: 1px solid var(--ff-border);
+  border-radius: 20px;
+  padding: clamp(20px, 3vw, 32px);
+  box-shadow: var(--ff-highlight-top), var(--ff-shadow-card);
+}
+
+.ff-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.ff-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ff-profile-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg var(--ff-in-oklab), #ff2e3a 0%, #9e0712 100%);
+  box-shadow: 0 10px 24px rgba(242, 12, 24, 0.35);
+  flex-shrink: 0;
+}
+
+.br-icon-edit {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
+  cursor: pointer;
+}
+
+.br-icon-edit:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.br-icon-danger {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.32);
+  color: #fca5a5;
+  cursor: pointer;
+}
+
+.br-icon-danger:hover {
+  background: rgba(248, 113, 113, 0.22);
+}

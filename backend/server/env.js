@@ -58,15 +58,19 @@ function readBool(val, defaultValue) {
  */
 function getConfig() {
   const port = Number(process.env.PORT) || 4173;
-  const host = String(process.env.HOST || '127.0.0.1').trim() || '127.0.0.1';
   const nodeEnv = String(process.env.NODE_ENV || 'development').trim().toLowerCase();
-  const appBaseUrl = String(process.env.APP_BASE_URL || `http://${host}:${port}`).replace(/\/+$/, '');
+  const isProduction = nodeEnv === 'production';
+  const defaultHost = isProduction || Boolean(process.env.RENDER) ? '0.0.0.0' : '127.0.0.1';
+  const host = String(process.env.HOST || defaultHost).trim() || defaultHost;
+  const appBaseUrl = String(
+    process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://${host}:${port}`
+  ).replace(/\/+$/, '');
 
   return {
     port,
     host,
     nodeEnv,
-    isProduction: nodeEnv === 'production',
+    isProduction,
     appBaseUrl,
     sessionSecret: String(process.env.FUNFUSION_SESSION_SECRET || '').trim(),
     cookieSecure: readBool(process.env.FUNFUSION_COOKIE_SECURE, false),

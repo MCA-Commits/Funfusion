@@ -10,7 +10,9 @@ const { createDataService } = require('./server/dataService.js');
 const { createCatalogService } = require('./server/catalogService.js');
 
 const BACKEND_DIR = __dirname;
-const DEFAULT_PUBLIC_DIR = path.resolve(BACKEND_DIR, '..', 'frontend');
+const DEFAULT_DIST_DIR = path.resolve(BACKEND_DIR, '..', 'frontend', 'dist');
+const FALLBACK_PUBLIC_DIR = path.resolve(BACKEND_DIR, '..', 'frontend');
+const DEFAULT_PUBLIC_DIR = fs.existsSync(DEFAULT_DIST_DIR) ? DEFAULT_DIST_DIR : FALLBACK_PUBLIC_DIR;
 const SESSION_COOKIE_NAME = 'ff_session';
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -28,42 +30,31 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-const PROTECTED_HTML_PATHS = new Set([
-  '/home',
-  '/home/',
-  '/home/index.html',
-  '/watchlist-favourites',
-  '/watchlist-favourites/',
-  '/watchlist-favourites/index.html',
-  '/blog-review',
-  '/blog-review/',
-  '/blog-review/index.html'
+const LOGIN_SPA_PATHS = new Set(['/login', '/login/', '/login/index.html', '/signup', '/signup/']);
+const ROOT_ENTRY_PATHS = new Set(['/', '/index.html']);
+
+const LEGACY_ROUTE_REDIRECTS = new Map([
+  ['/home/index.html', '/home'],
+  ['/watchlist-favourites', '/watchlist'],
+  ['/watchlist-favourites/', '/watchlist'],
+  ['/watchlist-favourites/index.html', '/watchlist'],
+  ['/blog-review', '/blog'],
+  ['/blog-review/', '/blog'],
+  ['/blog-review/index.html', '/blog']
 ]);
 
-const LOGIN_HTML_PATHS = new Set(['/login', '/login/', '/login/index.html']);
-const ROOT_ENTRY_PATHS = new Set(['/', '/index.html']);
+function isProtectedSpaPath(rawPath) {
+  return /^\/(home|movies|watchlist|favourites|player|blog|reviews|profile)(\/.*)?$/.test(rawPath);
+}
 
 const ALLOWED_STATIC_EXACT = new Set([
   'index.html',
-  'login/index.html',
-  'login/login.css',
-  'login/login.js',
-  'home/index.html',
-  'home/home.css',
-  'home/home.js',
-  'watchlist-favourites/index.html',
-  'watchlist-favourites/watchlist.css',
-  'watchlist-favourites/watchlist.js',
-  'blog-review/index.html',
-  'blog-review/favicon.svg'
+  'favicon.ico',
+  'vite.svg'
 ]);
 
 const ALLOWED_STATIC_PREFIXES = [
-  'login/assets/',
-  'shared/assets/',
-  'shared/css/',
-  'shared/js/',
-  'blog-review/src/'
+  'assets/'
 ];
 
 const CSP_HEADER = [
@@ -595,7 +586,7 @@ function createAppServer(options) {
     if (pathname === '/api/auth/oauth/google' && req.method === 'GET') {
       const start = authService.startGoogleOAuth();
       if (!start.ok) {
-        sendRedirect(res, `/login/index.html?error=${encodeURIComponent(start.error)}`, req.method);
+        sendRedirect(res, `/login?error=${encodeURIComponent(start.error)}`, req.method);
         return;
       }
       sendRedirect(res, start.location, req.method);
@@ -610,14 +601,14 @@ function createAppServer(options) {
           state: params.get('state') || ''
         });
         if (!done.ok) {
-          sendRedirect(res, `/login/index.html?error=${encodeURIComponent(done.error)}`, req.method);
+          sendRedirect(res, `/login?error=${encodeURIComponent(done.error)}`, req.method);
           return;
         }
-        sendRedirect(res, '/home/index.html', req.method, {
+        sendRedirect(res, '/home', req.method, {
           'Set-Cookie': buildSessionCookie(done.session.token, done.session.maxAgeSeconds, secure)
         });
       } catch {
-        sendRedirect(res, `/login/index.html?error=${encodeURIComponent('Google sign-in verification failed.')}`, req.method);
+        sendRedirect(res, `/login?error=${encodeURIComponent('Google sign-in verification failed.')}`, req.method);
       }
       return;
     }
@@ -718,6 +709,11 @@ function createAppServer(options) {
       return;
     }
 
+    if (rawPath === '/api/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+      sendJson(res, 200, { ok: true, status: 'healthy', timestamp: Date.now() });
+      return;
+    }
+
     if (rawPath.startsWith('/api/auth/')) {
       handleAuthApi(req, res, rawPath, queryString).catch(() => {
         sendJson(res, 500, { ok: false, error: 'Internal server error.' });
@@ -751,7 +747,49 @@ function createAppServer(options) {
       return;
     }
 
-    const relativePath = rawPath === '/' ? 'index.html' : rawPath.replace(/^\/+/, '');
+    const token = extractSessionToken(req);
+    const secure = isRequestHttps(req, cfg.cookieSecure);
+    const sessionCheck = token ? authService.validateSession(token) : { valid: false };
+    const isAuthed = Boolean(sessionCheck.valid);
+
+    if (LEGACY_ROUTE_REDIRECTS.has(rawPath)) {
+      const legacyTarget = LEGACY_ROUTE_REDIRECTS.get(rawPath);
+      if (!isAuthed) {
+        const nextUrl = encodeURIComponent(legacyTarget + queryString);
+        const extra = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
+        sendRedirect(res, `/login?next=${nextUrl}`, req.method, extra);
+      } else {
+        sendRedirect(res, legacyTarget + queryString, req.method);
+      }
+      return;
+    }
+
+    if (ROOT_ENTRY_PATHS.has(rawPath)) {
+      const target = isAuthed ? '/home' : '/login';
+      sendRedirect(res, target, req.method);
+      return;
+    }
+
+    if (LOGIN_SPA_PATHS.has(rawPath)) {
+      if (isAuthed) {
+        sendRedirect(res, '/home', req.method);
+        return;
+      }
+    }
+
+    const isSpaRoute = LOGIN_SPA_PATHS.has(rawPath) || isProtectedSpaPath(rawPath);
+    if (isProtectedSpaPath(rawPath) && !isAuthed) {
+      const nextUrl = encodeURIComponent(rawPath + queryString);
+      const extra = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
+      sendRedirect(res, `/login?next=${nextUrl}`, req.method, extra);
+      return;
+    }
+
+    const relativePath = isSpaRoute
+      ? 'index.html'
+      : rawPath === '/'
+        ? 'index.html'
+        : rawPath.replace(/^\/+/, '');
     const resolvedPath = path.resolve(PUBLIC_DIR, relativePath);
 
     if (resolvedPath !== PUBLIC_DIR && !resolvedPath.startsWith(PUBLIC_DIR + path.sep)) {
@@ -759,36 +797,8 @@ function createAppServer(options) {
       return;
     }
 
-    const token = extractSessionToken(req);
-    const secure = isRequestHttps(req, cfg.cookieSecure);
-    const sessionCheck = token ? authService.validateSession(token) : { valid: false };
-    const isAuthed = Boolean(sessionCheck.valid);
-
-    if (ROOT_ENTRY_PATHS.has(rawPath)) {
-      const target = isAuthed ? '/home/index.html' : '/login/index.html';
-      sendRedirect(res, target, req.method);
-      return;
-    }
-
-    if (LOGIN_HTML_PATHS.has(rawPath)) {
-      if (isAuthed) {
-        sendRedirect(res, '/home/index.html', req.method);
-        return;
-      }
-    }
-
-    if (PROTECTED_HTML_PATHS.has(rawPath)) {
-      if (!isAuthed) {
-        const nextUrl = encodeURIComponent(rawPath + queryString);
-        const extra = token ? { 'Set-Cookie': buildClearSessionCookie(secure) } : {};
-        sendRedirect(res, `/login/index.html?next=${nextUrl}`, req.method, extra);
-        return;
-      }
-    }
-
     const normalizedDirectRel = path.relative(PUBLIC_DIR, resolvedPath).replace(/\\/g, '/');
-    const isDirShortcut = PROTECTED_HTML_PATHS.has(rawPath) || LOGIN_HTML_PATHS.has(rawPath);
-    if (!isDirShortcut && !isAllowedPublicPath(normalizedDirectRel)) {
+    if (!isSpaRoute && !isAllowedPublicPath(normalizedDirectRel)) {
       sendText(res, 403, 'Forbidden');
       return;
     }

@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const defaultSeedData = require('../../frontend/blog-review/src/data/seedData.js');
+const defaultSeedData = require('./seeds/blogsReviewsSeed.js');
 const { createDatabase } = require('./db.js');
 
 function todayIso() {

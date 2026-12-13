@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: funfusion
+    runtime: node
+    plan: free
+    buildCommand: npm install --prefix backend && npm install --prefix frontend && npm run build:frontend
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FUNFUSION_COOKIE_SECURE
+        value: "true"
+      - key: FUNFUSION_SESSION_SECRET
+        generateValue: true
